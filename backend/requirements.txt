@@ -1,0 +1,11 @@
+# Pinned so the GB10 resolves the same versions this was developed against.
+# All of these publish both macosx_arm64 and manylinux_aarch64 wheels — nothing
+# here compiles from source on the target.
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+duckdb==1.1.3
+watchdog==6.0.0
+python-multipart==0.0.20
+httpx==0.28.1
+pytest==8.3.4

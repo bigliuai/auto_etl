@@ -1,0 +1,2 @@
+# OpenShell policy: the agent can look and suggest; only the backend can act.
+# read: data/inbox, data/samples · write: data/proposals · deny: app.db, data/runs, network

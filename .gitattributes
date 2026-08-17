@@ -1,0 +1,16 @@
+# Vendor fixtures are DATA, not text. Git must not normalize line endings or
+# re-encode them: a fixed-width file whose CRLF became LF has the wrong row_width,
+# and a latin-1 extract round-tripped as UTF-8 stops reproducing the encoding_error
+# demo. These files must arrive on the GB10 byte-identical to what is committed.
+fixtures/** binary
+data/**     binary
+
+# Everything else is normal text.
+*.py    text eol=lf
+*.ts    text eol=lf
+*.tsx   text eol=lf
+*.sql   text eol=lf
+*.md    text eol=lf
+*.sh    text eol=lf
+*.yaml  text eol=lf
+vendor/**  binary

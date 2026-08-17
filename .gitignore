@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+frontend/dist/
+*.log
+
+# Runtime state — everything the app writes lives under data/
+data/app.db
+data/app.db-wal
+data/app.db-shm
+data/inbox/*
+data/runs/*
+data/samples/*
+data/proposals/*
+!data/*/.gitkeep
+
+# Env / editor
+.env
+.env.local
+.DS_Store
+.idea/
+.vscode/
+
+# Build output — but see the pre-event checklist in infra/README.md:
+# `git add -f frontend/dist` before the competition so the GB10 skips npm install.

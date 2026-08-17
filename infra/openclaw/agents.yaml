@@ -1,0 +1,2 @@
+# Sub-agents: triage · schema-draft · fix-it. Toolset: read_file_head, check_sql,
+# list_committed_schemas, write_proposal — each an HTTP tool calling back into FastAPI.
