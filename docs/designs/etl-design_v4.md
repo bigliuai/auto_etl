@@ -1,7 +1,7 @@
 # AutoETL — Detailed Design
 **Dell x NVIDIA GB10 Hackathon · One-day build · Local always-on business agent**
 
-An agent watches a drop folder. Files become clean, validated, schema-mapped data with minimal human input. The human is a reviewer, not an operator: the agent drafts schemas, runs jobs, and self-corrects; the UI exists to approve, edit, and audit what the agent did.
+Point the agent at a file or a folder. Files become clean, validated, schema-mapped data with minimal human input. The human is a reviewer, not an operator: the agent drafts schemas, runs jobs, and self-corrects; the UI exists to approve, edit, and audit what the agent did.
 
 ---
 
@@ -17,7 +17,7 @@ An agent watches a drop folder. Files become clean, validated, schema-mapped dat
 │   ├── Auth & audit middleware                                             │
 │   ├── Schema service        (CRUD, versioning, commit)                    │
 │   ├── Job service           (state machine, scheduler, retry budgets)     │
-│   ├── File watcher          (watchdog on /data/inbox)                     │
+│   ├── Intake service        (add a file or folder by path, no copies)     │
 │   ├── ETL engine            (DuckDB: import → precondition → map →        │
 │   │                          validate → export)                          │
 │   └── Agent bridge ─────────────────┐                                     │
@@ -48,7 +48,7 @@ The system is deliberately split into two halves. Everything with hard correctne
 Single-page React app. Three routes plus a modal layer.
 
 ```
-/            → Inbox            (feed + drop zone + stats)
+/            → Inbox            (feed + file picker + stats)
 /schema/:id  → Schema Studio    (review/edit a draft or committed schema)
 /job/:id     → Job Timeline     (live job detail, all states)
 ⌘K           → Agent bar        (optional, cut first if short on time)
@@ -62,7 +62,7 @@ Layout, top to bottom:
 
 **Header strip** — product name, autonomy dial for the *default* policy (Manual / Review-first / Autopilot·N), two stat chips ("Schemas: 6 committed · 2 drafts", "Jobs today: 4 ✅ 1 ⛔"), and the user chip (fake login is fine).
 
-**Drop zone** — full-width dashed area, also reflects the watched folder. Dropping a file POSTs it to `/inbox/upload`, which is identical to the watcher detecting it. The zone animates into a "fingerprinting…" card immediately so the agent feels alive.
+**File picker** — a browser over the GB10's own filesystem, opening at `data/inbox/` and bounded by `INGEST_ROOTS`. It lists directories from `GET /fs/list`; picking a file or a folder POSTs that path to `/inbox/add`. Nothing is uploaded and nothing is copied — the picker exists precisely because a browser will not hand JavaScript a real filesystem path, so the server has to be the side that knows what is on disk. The panel animates into a "fingerprinting…" card immediately so the agent feels alive.
 
 **Activity feed** — a reverse-chronological list of cards, filterable by a search bar (matches vendor, schema name, status, filename). Card types:
 
@@ -264,7 +264,7 @@ CREATE TABLE events (
 | Column | Type | Constraint | Example | Notes |
 |---|---|---|---|---|
 | `ts` | TEXT | NOT NULL | `'2026-08-17T09:41:14Z'` | Feed sorts on this DESC |
-| `actor` | TEXT | enum(3) | `'agent'` | `user` \| `agent` \| `system` (watcher, scheduler, budget manager) |
+| `actor` | TEXT | enum(3) | `'agent'` | `user` \| `agent` \| `system` (scheduler, budget manager) |
 | `actor_user_id` | INTEGER | FK → users | `1` / `NULL` | Non-null iff `actor='user'` |
 | `actor_detail` | TEXT | nullable | `'fix-it'` | Which sub-agent: `triage` \| `schema-draft` \| `fix-it` |
 | `verb` | TEXT | enum, see §3.14 | `'fixed'` | `created` \| `edited` \| `committed` \| `deleted` \| `ran` \| `paused` \| `resumed` \| `fixed` \| `proposed` \| `interrupted` \| `matched` \| `login` \| `logout` |
@@ -278,16 +278,15 @@ The `audit` feed card in §2.1 is a collapsed group of consecutive rows sharing 
 
 ### 3.5 `inbox_files`
 
-**Purpose.** The record of everything that arrived, however it arrived, and how it got identified. §4's watcher writes a row on detection; `POST /inbox/upload` writes an identical row, which is why drop-zone and folder-drop behave identically. Also the dedupe guard and the sample-file registry that `POST /schemas/input/draft-from-file {file_id}` resolves against.
+**Purpose.** The record of every file the system has been pointed at, and how each one got identified. `POST /inbox/add` (§4) writes one row per file — for the single file the user picked, or for every file in the folder they picked. Files are referenced where they lie and never copied, so a row is a pointer to something the system does not own. Also the dedupe guard and the sample-file registry that `POST /schemas/input/draft-from-file {file_id}` resolves against.
 
 ```sql
 CREATE TABLE inbox_files (
   id                INTEGER PRIMARY KEY,
-  path              TEXT    NOT NULL,          -- absolute, as landed
+  path              TEXT    NOT NULL,          -- absolute, where the user pointed
   original_filename TEXT    NOT NULL,
   content_hash      TEXT    NOT NULL,          -- sha256 hex
   size_bytes        INTEGER NOT NULL,
-  received_via      TEXT    NOT NULL CHECK (received_via IN ('watcher','upload')),
   received_at       TEXT    NOT NULL,
   fingerprint_json  TEXT,                      -- structural sniff result
   sample_path       TEXT,                      -- first ~100 lines, agent-readable copy
@@ -304,11 +303,10 @@ CREATE UNIQUE INDEX ux_inbox_hash ON inbox_files(content_hash);
 
 | Column | Example | Notes |
 |---|---|---|
-| `path` | `'/data/inbox/acme_claims_0817.txt'` | The watcher only picks up files whose size has been stable ≥3 s, so half-written files never get a row |
-| `content_hash` | `'9f86d081884c7d65…'` | sha256 of file bytes. UNIQUE ⇒ a redrop is caught at insert; the service catches the constraint error and writes `status='duplicate'` instead. That card offers **Run anyway**, which starts a fresh job against the existing row — the same file, a second run |
+| `path` | `'/data/inbox/acme_claims_0817.txt'` | Absolute, wherever the user pointed the picker. Nothing is copied there and nothing is ever moved away — the row references a file the system does not own |
+| `content_hash` | `'9f86d081884c7d65…'` | sha256 of file bytes. UNIQUE ⇒ re-adding the same bytes is caught at insert. A single-file add writes `status='duplicate'` instead, and that card offers **Run anyway**, which starts a fresh job against the existing row — the same file, a second run. A folder add counts the collision and skips it, so pointing at the same folder next week ingests only what is new |
 | `size_bytes` | `1048576` | |
-| `received_via` | `'watcher'` | `watcher` (folder) \| `upload` (drop zone) |
-| `fingerprint_json` | `{"ext":"txt","delimiter":"\t","ncols":42,"has_header":true,"row_width":null,"encoding":"utf-8","header_hash":"a13f…","first_row_len":318}` | The deterministic sniff of the first KB. `header_hash` is the normalized (lowercased, sorted) column-name set — the structural half of the watcher's two-factor match |
+| `fingerprint_json` | `{"ext":"txt","delimiter":"\t","ncols":42,"has_header":true,"row_width":null,"encoding":"utf-8","header_hash":"a13f…","first_row_len":318}` | The deterministic sniff of the first KB. `header_hash` is the normalized (lowercased, sorted) column-name set — the structural half of the matcher's two-factor check |
 | `sample_path` | `'/data/samples/17_head.txt'` | Written into the sandbox-readable `/data/samples`, which is the *only* input path the OpenShell policy (§5) grants the agent |
 | `status` | `'matched'` | `received` → `fingerprinted` → then one of `matched` (exactly one committed schema agreed on both pattern and structure) / `drafting` (triage said no match, schema-draft running) / `needs_review` (draft ready, awaiting human) / `duplicate` / `rejected` (unreadable, zero rows) |
 | `match_method` | `'pattern+structure'` | `pattern+structure` = deterministic, no LLM involved. `agent` = triage sub-agent resolved an ambiguous case. `human` = resolved from the feed card |
@@ -383,7 +381,7 @@ Example rows for `claims_master` (id 3):
 
 ### 3.8 `input_schemas`
 
-**Purpose.** One row per *(vendor, target master, file structure, version)* — how to read one vendor's file and which master format it becomes. This is the row the watcher matches against, the row Schema Studio edits, and the row a job points at. The system-generated `system_name` is the identity users see everywhere.
+**Purpose.** One row per *(vendor, target master, file structure, version)* — how to read one vendor's file and which master format it becomes. This is the row the matcher tests a new file against, the row Schema Studio edits, and the row a job points at. The system-generated `system_name` is the identity users see everywhere.
 
 ```sql
 CREATE TABLE input_schemas (
@@ -403,7 +401,7 @@ CREATE TABLE input_schemas (
   row_width             INTEGER,                -- fixed only
   ncols                 INTEGER,                -- csv/parquet
   structure_fingerprint TEXT,                   -- header_hash or width signature
-  filename_pattern      TEXT,                   -- regex, watcher's first factor
+  filename_pattern      TEXT,                   -- regex, matcher's first factor
   precondition_sql      TEXT,                   -- bare WHERE expression
   autonomy_override     TEXT,                   -- NULL | 'manual' | 'review' | 'auto:N'
   source_file_id        INTEGER REFERENCES inbox_files(id) ON DELETE SET NULL,
@@ -421,7 +419,7 @@ CREATE TABLE input_schemas (
 | `vendor` | TEXT | `'acme'` | Lowercased slug, agent-guessed from filename/header, human-confirmed |
 | `master_schema_id` | INTEGER | `3` | FK → `master_schemas`. `RESTRICT`: a master with input schemas pointing at it can't be deleted |
 | `version` | INTEGER | `3` | Bumped per the rule below |
-| `status` | TEXT | `'committed'` | `draft` (Schema Studio work-in-progress; saved partial state re-renders as an in-progress feed card) → `committed` (watcher will match it, jobs may run it) → `archived` (superseded by a higher version; retained because old jobs reference it) |
+| `status` | TEXT | `'committed'` | `draft` (Schema Studio work-in-progress; saved partial state re-renders as an in-progress feed card) → `committed` (the matcher will match against it, jobs may run it) → `archived` (superseded by a higher version; retained because old jobs reference it) |
 | `file_format` | TEXT | `'csv'` | `csv` (any delimited text), `parquet`, `fixed` (fixed-width) |
 | `delimiter` | TEXT | `','`, `'\|'`, `'\t'` | Stored as the literal character. NULL for parquet/fixed. **This is the field the sabotaged demo file gets wrong** — metadata says `\|`, file is TAB — and the field `fix-it` patches on attempt 1 (§2.3) |
 | `quote_char` | TEXT | `'"'`, `NULL` | Passed to `read_csv` |
@@ -430,8 +428,8 @@ CREATE TABLE input_schemas (
 | `encoding` | TEXT | `'utf-8'`, `'latin-1'` | `latin-1` is the realistic failure mode for legacy vendor extracts and a legitimate second thing `fix-it` can patch |
 | `row_width` | INTEGER | `318` / `NULL` | Total record length; non-null iff `file_format='fixed'` |
 | `ncols` | INTEGER | `42` / `NULL` | Column count; non-null for csv/parquet. Feeds `system_name` and the versioning tuple |
-| `structure_fingerprint` | TEXT | `'hdr:a13f8c2e'` or `'fw:318'` | Normalized header-set hash (csv/parquet) or width signature (fixed). The watcher's **structural** factor, and the third element of the versioning tuple — a vendor that changes its column set gets a genuinely new lineage, not a version bump |
-| `filename_pattern` | TEXT | `'^acme_claims_\d{4}\.txt$'` | Regex, agent-suggested with a live tester in the UI. The watcher's **naming** factor. Both factors must agree for a deterministic match |
+| `structure_fingerprint` | TEXT | `'hdr:a13f8c2e'` or `'fw:318'` | Normalized header-set hash (csv/parquet) or width signature (fixed). The matcher's **structural** factor, and the third element of the versioning tuple — a vendor that changes its column set gets a genuinely new lineage, not a version bump |
+| `filename_pattern` | TEXT | `'^acme_claims_\d{4}\.txt$'` | Regex, agent-suggested with a live tester in the UI. The matcher's **naming** factor. Both factors must agree for a deterministic match |
 | `precondition_sql` | TEXT | `"status_cd <> 'VOID' AND paid_amt > 0"` | A bare WHERE expression (no `WHERE` keyword) over *input* field names, applied as a filtered view. Syntax-checked through DuckDB before it can be saved |
 | `autonomy_override` | TEXT | `'auto:2'`, `'review'`, `NULL` | Per-schema policy. `auto:N` encodes mode and budget in one token; parsed at job creation into `jobs.autonomy_mode` + `jobs.retry_budget`. NULL ⇒ inherit global |
 | `source_file_id` | INTEGER | `17` | Which dropped file the draft was generated from — the sample the Studio's left panel renders, and the provenance line for "where did this schema come from" |
@@ -689,7 +687,7 @@ Beyond the PKs and the UNIQUE constraints above — sized for the queries the UI
 CREATE INDEX ix_events_ts          ON events(ts DESC);              -- feed page 1
 CREATE INDEX ix_events_object      ON events(object_type, object_id, ts DESC);
 CREATE INDEX ix_inbox_status       ON inbox_files(status, received_at DESC);
-CREATE INDEX ix_input_schemas_live ON input_schemas(status, vendor);-- watcher's candidate scan
+CREATE INDEX ix_input_schemas_live ON input_schemas(status, vendor);-- matcher's candidate scan
 CREATE INDEX ix_mappings_schema    ON mappings(input_schema_id);    -- Studio grid load
 CREATE INDEX ix_jobs_status        ON jobs(status, created_at DESC);-- job search + stat chips
 CREATE INDEX ix_jobs_sched         ON jobs(scheduled_for) WHERE status = 'scheduled';
@@ -697,13 +695,13 @@ CREATE INDEX ix_job_events_job     ON job_events(job_id, seq);      -- timeline 
 CREATE INDEX ix_interv_issue       ON ai_interventions(job_id, issue_key);  -- budget query
 ```
 
-Also set `PRAGMA journal_mode = WAL` — the watcher thread, the job worker, and the API all touch this DB concurrently, and WAL is the difference between that working and intermittent `database is locked` errors on stage.
+Also set `PRAGMA journal_mode = WAL` — the job workers, the scheduler, and the API all touch this DB concurrently, and WAL is the difference between that working and intermittent `database is locked` errors on stage.
 
 ### 3.16 Worked example: one sabotaged file, end to end
 
 The rows written by demo file #3 (known vendor, wrong delimiter, bad date format, budget 2):
 
-1. **`inbox_files`** id 17 — `path=/data/inbox/acme_claims_0817.txt`, `received_via=watcher`, `fingerprint_json.delimiter="\t"`, `status=matched`, `match_method=pattern+structure`, `input_schema_id=7`.
+1. **`inbox_files`** id 17 — `path=/data/inbox/acme_claims_0817.txt`, `fingerprint_json.delimiter="\t"`, `status=matched`, `match_method=pattern+structure`, `input_schema_id=7`.
 2. **`events`** — `system`/`matched`/`file`/17: *"acme_claims_0817.txt matched acme_claims_42_v3"*.
 3. **`jobs`** id 93 — `input_schema_id=7`, `inbox_file_id=17`, `autonomy_mode=auto`, `retry_budget=2`, `output_dir=/data/runs/93`, `status=running`.
 4. **`job_events`** seq 1–2 — import starts, then `error` with `error_class=delimiter_mismatch`; the engine composes `issue_key='import::delimiter_mismatch'`, queries `consumed=0 < 2`, and crosses the bridge.
@@ -721,12 +719,12 @@ Rerun with `retry_budget=1`: everything through step 8 repeats on job 94 (`paren
 
 Four things beyond a straight expansion of v3 §3, each because §2/§4/§5 of *this* document already assume it:
 
-- **`inbox_files`** — §4's `POST /schemas/input/draft-from-file {file_id}` and the watcher's dedupe both need a file registry; v3 had nowhere to put a `file_id`.
+- **`inbox_files`** — §4's `POST /schemas/input/draft-from-file {file_id}` and intake's dedupe both need a file registry; v3 had nowhere to put a `file_id`.
 - **`job_overrides`** — §2.3's `Revert & edit` / `Rerun with my version` and §5's "only the deterministic backend can act" require run-scoped values. Without it, an autopilot fix silently mutates a committed schema, which breaks versioning and makes the autonomy pitch untrue. (Carried over from the v1/v2 designs.)
 - **`default_settings`** — §2.1's global autonomy dial had no home.
 - **`ai_interventions.outcome='proposed'` + `applied_by`** — §5's review-first mode writes proposals that wait for a human click. Folding this into `outcome` rather than adding a `proposals` table keeps one row per attempt, so the budget query stays a single `COUNT`.
 
-Plus the columns the prose already relies on: `structure_fingerprint` and `filename_pattern` (the watcher's two-factor match), `rows_kept` (the precondition count the timeline prints), `job_events.seq` (sub-second ordering), `mappings.waived` (the commit gate), and `error_class` (the third component of the issue key).
+Plus the columns the prose already relies on: `structure_fingerprint` and `filename_pattern` (the matcher's two-factor match), `rows_kept` (the precondition count the timeline prints), `job_events.seq` (sub-second ordering), `mappings.waived` (the commit gate), and `error_class` (the third component of the issue key).
 
 ---
 
@@ -735,7 +733,10 @@ Plus the columns the prose already relies on: `structure_fingerprint` and `filen
 ### REST (prefix `/api`)
 
 ```
-POST /inbox/upload                 multipart file → returns feed card id
+GET  /fs/list?path=…               server-side directory listing for §2.1's picker,
+                                   bounded by INGEST_ROOTS
+POST /inbox/add                    {path, recursive?} → registers one file, or every
+                                   file in a folder, in place. Makes no copies
 GET  /feed?filter=…                cards (paginated)
 WS   /ws                           feed + job event stream
 
@@ -758,9 +759,17 @@ POST /jobs/{id}/apply-fix          {target, new_value} → human fix, then resum
 
 Audit is middleware: every mutating request and every agent action writes an `events` row. Login/logout write `events` too.
 
-### File watcher
+### Adding files
 
-`watchdog` on `/data/inbox`. On new file: fingerprint (extension, first-KB sniff of delimiter/width, header row, column count) → test against every committed schema's `filename_pattern` **and** structural metadata (both must agree — this is your "confirm the file really matches" check) → exactly one match ⇒ create job per that schema's autonomy mode; zero or ambiguous matches ⇒ invoke draft agent ⇒ `schema_draft` card.
+One entry point. `POST /inbox/add {path, recursive?}` stats the path and registers either that one file or every file in the folder, in place — no copies, and the originals are never touched again. It is an explicit user action: nothing is picked up unattended, and there is no filesystem watcher.
+
+The path itself comes from `GET /fs/list`, which enumerates the server's own directories for §2.1's picker. That indirection is not decoration: a browser will not hand JavaScript a real filesystem path, so a drag-and-drop upload can only supply bytes — which on a single-box deployment means copying a file from the GB10 to itself. Having the server enumerate its own disk is what makes "no copies" achievable at all, and it is why `/fs/list` shares `/inbox/add`'s `INGEST_ROOTS` bound rather than browsing the whole machine.
+
+Then, per file: fingerprint (extension, first-KB sniff of delimiter/width, header row, column count) → test against every committed schema's `filename_pattern` **and** structural metadata (both must agree — this is your "confirm the file really matches" check) → exactly one match ⇒ create job per that schema's autonomy mode; zero or ambiguous matches ⇒ invoke draft agent ⇒ `schema_draft` card. One file, one job, always — a folder of 20 files is 20 independent jobs, so one bad file can't take the other 19 down with it.
+
+`ux_inbox_hash` makes re-adding idempotent: point at the same folder next week and only the new files are ingested. A collision from a single-file add surfaces the duplicate card with **Run anyway**; from a folder add it is counted and skipped, and the response is `{created, skipped}`.
+
+Three guardrails, all constants in `core/config.py`: `INGEST_ROOTS` bounds which paths `/inbox/add` will accept — without it the endpoint will read any file on the box — `SCAN_MAX_FILES` caps a single folder add so it can't flood the feed, and `JOB_CONCURRENCY` bounds how many `queued` jobs the worker pool runs at once, since a folder add can create far more jobs than the GB10 wants to run in parallel.
 
 ### ETL engine (per job, a plain state machine)
 
@@ -778,7 +787,7 @@ The backend's interface to the agentic half is one function: `agent_bridge.run(t
 
 Three tasks cross the bridge:
 
-**`triage`** — new unmatched file. Context: fingerprint + committed schema summaries. Proposal: `{match: schema_id | null, confidence}`. (The watcher only invokes this when its deterministic matching is ambiguous.)
+**`triage`** — new unmatched file. Context: fingerprint + committed schema summaries. Proposal: `{match: schema_id | null, confidence}`. (Intake only invokes this when deterministic matching is ambiguous.)
 
 **`draft_schema`** — Context: file head (~100 lines), fingerprint, list of committed master schemas (names + fields + descriptions). Proposal: strict JSON — metadata, fields, filename_pattern, chosen master, mappings with per-item confidence. The backend validates every expression through DuckDB before accepting; any that fail syntax get demoted to `confidence: low` with a `TODO` expression rather than silently broken SQL.
 
@@ -800,7 +809,7 @@ The "always-on business agent" the hackathon asks for *is* an OpenClaw assistant
 
 | Sub-agent | Fires when | Produces |
 |---|---|---|
-| `triage` | watcher can't deterministically match a dropped file | match-or-draft decision |
+| `triage` | intake can't deterministically match an added file | match-or-draft decision |
 | `schema-draft` | triage says "no match" or user clicks New-from-sample | full input/master schema proposal JSON |
 | `fix-it` | ETL step fails and autonomy policy allows | metadata/mapping patch proposal JSON |
 
@@ -812,7 +821,7 @@ NemoClaw is how the agentic half exists on the machine at all: it bootstraps Ope
 
 ### OpenShell — the governance layer (and your differentiator)
 
-OpenShell's zero-permission, policy-enforced sandbox is not just compliance — it *is* the product story for an enterprise ETL agent that touches company data. Configure the policy so the sandbox has: read-only access to `/data/inbox` and `/data/samples`; write access only to `/data/proposals`; no access to `app.db`, `/data/runs`, or the network. The agent can look at data and suggest; only the deterministic backend can act.
+OpenShell's zero-permission, policy-enforced sandbox is not just compliance — it *is* the product story for an enterprise ETL agent that touches company data. Configure the policy so the sandbox has: read-only access to `/data/samples` — the only place file content is ever exposed to the agent, and the reason source files may live anywhere on the box; write access only to `/data/proposals`; no access to `app.db`, `/data/runs`, or the network. The agent can look at data and suggest; only the deterministic backend can act.
 
 This maps one-to-one onto the autonomy dial from §2.4: **Manual** = bridge disabled entirely; **Review-first** = proposals are written but require a human click to apply; **Autopilot·N** = the backend auto-applies proposals up to N per issue key. The pitch: autonomy isn't a prompt instruction the model might ignore — it's enforced at the infrastructure layer, budget accounting outside the sandbox, file access by policy inside it.
 
@@ -827,7 +836,7 @@ Using NemoClaw as the deployment layer means all three stacks are in play with d
 Sequenced so you always have a demoable slice:
 
 1. **Hours 0–2 · Spine + stack bring-up (parallel).** One person: FastAPI + SQLite schema + DuckDB happy-path ETL as a function; hardcoded schema; CLI-triggered. Another: NemoClaw onboarding — sandbox up, Nemotron serving, one OpenClaw sub-agent answering a hello-world task through the bridge. *(Demoable: file → parquet, and a live local agent.)*
-2. **Hours 2–4 · Inbox.** Watcher, feed, WebSocket, drop zone, running/done cards. *(Demoable: drop → watch it run.)*
+2. **Hours 2–4 · Inbox.** Intake (`/fs/list` + `/inbox/add`), feed, WebSocket, file picker, running/done cards. *(Demoable: pick a file → watch it run.)*
 3. **Hours 4–6 · Fix-it loop.** Error capture, `fix_issue` over the bridge, proposal apply, diff events, budget manager, interrupted state + resume endpoint. *(Demoable: broken file heals itself inside a sandbox — the money shot.)*
 4. **Hours 6–8 · Schema Studio + draft agent.** Two-panel review, confidence badges, syntax check, commit/versioning, `draft_schema` wired. *(Demoable: unknown vendor → reviewed → committed → auto-runs.)*
 5. **Remaining · Polish.** Job timeline detail view, autonomy dial, master-schema drafting, ⌘K bar, stat chips — in that order; cut from the bottom.

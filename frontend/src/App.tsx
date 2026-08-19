@@ -1,9 +1,11 @@
 // App shell: router, WS connection, global header strip
 //
-// Only auth is wired today. Inbox / Schema Studio / Job Timeline mount here as they land.
+// Auth and the Inbox are wired. Schema Studio / Job Timeline mount here as they land.
 
 import { useEffect, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import Inbox from './routes/Inbox';
+import { Toaster } from './components/common/Toaster';
 import Login from './routes/Login';
 import Register from './routes/Register';
 import { useStore } from './store';
@@ -19,25 +21,6 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-function Placeholder() {
-  const { user, signOut } = useStore();
-  return (
-    <div className="shell">
-      <header className="header-strip">
-        <span className="brand">AutoETL</span>
-        <span className="user-chip" title={user?.email}>
-          {user?.display_name}
-          <em>{user?.company_domain}</em>
-        </span>
-        <button className="link" onClick={signOut}>Sign out</button>
-      </header>
-      <main className="stage">
-        <p>Signed in. The Inbox lands here next — drop zone, activity feed, stat chips (§2.1).</p>
-      </main>
-    </div>
-  );
-}
-
 export default function App() {
   const { authReady, user, loadSession } = useStore();
 
@@ -47,6 +30,7 @@ export default function App() {
 
   return (
     <BrowserRouter>
+      <Toaster />
       <Routes>
         {/* Already signed in? /login and /register are pointless — bounce home. */}
         <Route
@@ -57,7 +41,7 @@ export default function App() {
           path="/register"
           element={authReady && user ? <Navigate to="/" replace /> : <Register />}
         />
-        <Route path="/" element={<RequireAuth><Placeholder /></RequireAuth>} />
+        <Route path="/" element={<RequireAuth><Inbox /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

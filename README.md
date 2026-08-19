@@ -1,7 +1,7 @@
 # AutoETL
 
-Local always-on business agent: a watched drop folder turns vendor files into clean,
-validated, schema-mapped data. The human reviews; the agent drafts, runs, and self-corrects.
+Local always-on business agent: point it at a file or a folder and vendor files become
+clean, validated, schema-mapped data. The human reviews; the agent drafts, runs, and self-corrects.
 
 Design of record: [docs/designs/etl-design_v4.md](docs/designs/etl-design_v4.md).
 
@@ -10,13 +10,13 @@ Design of record: [docs/designs/etl-design_v4.md](docs/designs/etl-design_v4.md)
 ```
 backend/            FastAPI — the deterministic half (§4)
   app/
-    main.py         app factory, router mount, WS, lifespan (watcher + scheduler)
+    main.py         app factory, router mount, WS, lifespan (scheduler)
     core/           config, settings resolution, audit middleware, WS hub, errors
     db/             SQLite *code*: schema.sql (§3), connection (WAL + FK pragma),
                     queries. The database file itself lives at data/app.db.
     models/         Pydantic request/response + the enum catalogue (§3.14)
     api/routes/     inbox · feed · schemas · mappings · jobs · ws
-    services/       schema, job state machine, watcher, autonomy, retry budget
+    services/       schema, job state machine, intake, autonomy, retry budget
     etl/            DuckDB pipeline: import → precondition → map → validate → export
     agent/          the bridge (§4) + agent-facing tools + versioned prompts
   tests/

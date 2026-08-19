@@ -1,9 +1,10 @@
-"""FastAPI app factory — mounts routers, WS hub, and starts the watcher/scheduler.
+"""FastAPI app factory — mounts routers, WS hub, and starts the job scheduler.
 
 Design: §1 (architecture), §4 (API surface).
 
 Built incrementally: only the routers behind a shipped feature are mounted. Today
-that's /api/auth; the WS hub, watcher, and scheduler land with the Inbox slice.
+that's /api/auth, /api/inbox, /api/fs and /api/feed; the WS hub and the job scheduler
+land with the ETL slice.
 """
 
 from __future__ import annotations

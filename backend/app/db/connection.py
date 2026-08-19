@@ -1,8 +1,8 @@
 """SQLite connection factory.
 
 Every connection must set `PRAGMA foreign_keys = ON` (SQLite defaults it off) and the
-database must be opened in `journal_mode = WAL` — the watcher thread, job worker, and
-API all touch app.db concurrently (§3.0, §3.15).
+database must be opened in `journal_mode = WAL` — the job workers, the scheduler, and
+the API all touch app.db concurrently (§3.0, §3.15).
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ def connect(db_path: Path | None = None) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA busy_timeout = 5000")  # ride out the watcher's writes
+    conn.execute("PRAGMA busy_timeout = 5000")  # ride out a job worker's writes
     return conn
 
 

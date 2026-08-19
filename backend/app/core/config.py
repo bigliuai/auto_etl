@@ -3,7 +3,7 @@
 Paths are resolved from the repo root, overridable by env var (AUTOETL_DATA_DIR):
 
     data/app.db          the SQLite metadata DB (+ -wal / -shm alongside it)
-    data/inbox/          watched drop folder
+    data/inbox/          default folder the picker opens at (§2.1)
     data/samples/        agent-readable file heads   — sandbox READ scope
     data/proposals/      agent proposal drops        — sandbox WRITE scope
     data/runs/<job_id>/  work.duckdb, output.parquet, sample.csv, run.log
@@ -12,10 +12,14 @@ All runtime state under one root: `rm -rf data/*` is a clean demo reset, and the
 sandbox policy in infra/openshell/policy.yaml is expressed against these same paths.
 
 The autonomy dial (autonomy, retry_budget) is the one thing the UI can change at
-runtime; it lives in the `default_settings` table, not here — §3.3. The paths above
-are deliberately NOT settings: infra/openshell/policy.yaml grants the agent's sandbox
-scopes against these same literal paths, so a UI-editable copy could point the watcher
-somewhere the agent has no permission to read.
+runtime; it lives in the `default_settings` table, not here — §3.3. The roots above are
+deliberately NOT settings: infra/openshell/policy.yaml grants the agent's sandbox scopes
+against these same literal paths.
+
+Source files are a different matter — /inbox/add takes any path under INGEST_ROOTS,
+which is safe precisely because the agent never reads a source file. It only ever sees
+the ~100-line head copy written into data/samples/, so where the original lives is
+outside the sandbox policy's concern entirely.
 
 Everything here is a module constant read from the environment at import. No
 pydantic-settings: requirements.txt is pinned so the GB10 resolves identically, and
@@ -54,6 +58,27 @@ def ensure_dirs() -> None:
     """Create the data tree. Called at startup and by scripts/init_db.py."""
     for d in (DATA_DIR, INBOX_DIR, SAMPLES_DIR, PROPOSALS_DIR, RUNS_DIR):
         d.mkdir(parents=True, exist_ok=True)
+
+
+# ---------------------------------------------------------------- intake
+
+# /inbox/add and /fs/list will only touch paths under these roots. Without the bound
+# they are an arbitrary-file-read API for anyone holding a session: the ETL engine runs
+# in-process, outside the OpenShell sandbox, so nothing else limits what it can open.
+# Defaults to data/inbox, NOT data/. The wider root looks convenient and is a trap: the
+# data tree also holds app.db (plus its -wal/-shm sidecars), data/runs, and data/samples,
+# and every ingest writes a fresh file into data/samples. Rooting here means a recursive
+# add of the root ingests the database and then feeds on its own output — the sidecars
+# mutate constantly, so each pass hashes differently and inserts again.
+INGEST_ROOTS = [_env_path("AUTOETL_INGEST_ROOT", INBOX_DIR)]
+
+# One folder add creates one job per file. The cap is what keeps a mis-aimed pick — a
+# home directory, / — from turning into hundreds of feed cards.
+SCAN_MAX_FILES = int(os.environ.get("AUTOETL_SCAN_MAX_FILES", "25"))
+
+# Each job runs its own DuckDB instance, so a folder of 20 files must not start 20 at
+# once. Workers drain jobs.status='queued' (§3.11) this many at a time.
+JOB_CONCURRENCY = int(os.environ.get("AUTOETL_JOB_CONCURRENCY", "2"))
 
 
 # ---------------------------------------------------------------- auth

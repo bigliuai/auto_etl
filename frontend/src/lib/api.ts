@@ -3,7 +3,14 @@
 // Same-origin in dev via the vite proxy, so `credentials: 'include'` is belt-and-braces
 // rather than load-bearing — it matters the moment the SPA is served from anywhere else.
 
-import type { ApiError, User } from './types';
+import type {
+  AddResult,
+  ApiError,
+  DirListing,
+  FeedPage,
+  InboxFile,
+  User,
+} from './types';
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -53,4 +60,30 @@ export const auth = {
       throw err;
     }
   },
+};
+
+export const fs = {
+  /** Browse the server's own filesystem. The browser can never hand us a real path,
+   *  so this is where the picker's paths come from (§4). */
+  list: (path?: string) =>
+    request<DirListing>(`/fs/list${path ? `?path=${encodeURIComponent(path)}` : ''}`),
+};
+
+export const inbox = {
+  /** Register a file, or every file in a folder, in place. Re-adding is a no-op:
+   *  `duplicates` carries what was already known. */
+  add: (path: string, recursive = false) =>
+    request<AddResult>('/inbox/add', {
+      method: 'POST',
+      body: JSON.stringify({ path, recursive }),
+    }),
+
+  files: (limit = 50) => request<InboxFile[]>(`/inbox/files?limit=${limit}`),
+};
+
+export const feed = {
+  list: (limit = 50, beforeId?: number) =>
+    request<FeedPage>(
+      `/feed?limit=${limit}${beforeId ? `&before_id=${beforeId}` : ''}`,
+    ),
 };
