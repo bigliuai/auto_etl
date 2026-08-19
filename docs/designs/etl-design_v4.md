@@ -148,7 +148,7 @@ Thirteen tables in five groups:
 
 | Group | Tables | Answers |
 |---|---|---|
-| Identity & audit | `users`, `app_settings`, `events` | who acted, what the global policy is, what happened |
+| Identity & audit | `users`, `default_settings`, `events` | who acted, what the global policy is, what happened |
 | Intake | `inbox_files` | what arrived, how it was identified |
 | Schema definitions | `master_schemas`, `master_fields`, `input_schemas`, `input_fields`, `mappings` | the target format, the source format, the SQL between them |
 | Execution | `jobs`, `job_events` | what ran, and the timeline it renders |
@@ -156,7 +156,7 @@ Thirteen tables in five groups:
 
 ### 3.0 Conventions
 
-- **Primary keys.** Every table uses `id INTEGER PRIMARY KEY` — a rowid alias, so SQLite auto-assigns and it's the cheapest possible join key. The one exception is `app_settings`, keyed by its setting name.
+- **Primary keys.** Every table uses `id INTEGER PRIMARY KEY` — a rowid alias, so SQLite auto-assigns and it's the cheapest possible join key. `default_settings` uses one too, pinned to `1` with a `CHECK` — it holds a single row of global policy, not a series.
 - **Timestamps.** `TEXT` in ISO-8601 UTC with a `Z` suffix (`'2026-08-17T09:41:02Z'`). Sorts lexicographically = sorts chronologically, and it round-trips through JSON to the React app without a serializer. SQLite has no native date type; don't fight it.
 - **Booleans.** `INTEGER` holding `0` or `1`, with a `CHECK (col IN (0,1))`.
 - **JSON columns.** `TEXT` suffixed `_json`, always a JSON object (never a bare array or scalar), validated by a Pydantic model at the API boundary before insert. Queryable with SQLite's `json_extract()` when needed.
@@ -182,7 +182,7 @@ input_schemas ──< jobs ──┬─< job_events        (the timeline)
                          ├─< ai_interventions ──> job_overrides
                          └─< jobs               (parent_job_id, rerun lineage)
 
-app_settings                        (standalone key/value: global policy)
+default_settings                    (standalone singleton row: global policy)
 ```
 
 Read the mapping join as: `input_schemas` × `master_fields` → `mappings`. A master schema with 38 fields, mapped from 3 vendors, is 3 × 38 = 114 `mappings` rows — that's the table the Schema Studio's centerpiece grid renders.
@@ -211,28 +211,30 @@ CREATE TABLE users (
 | `company_domain` | TEXT | NOT NULL | `'dell.com'` | Split from email at insert. Present so multi-tenant scoping is a `WHERE`, not a refactor; not enforced in the demo |
 | `created_at` | TEXT | NOT NULL, ISO-8601 | `'2026-08-17T08:15:00Z'` | |
 
-### 3.3 `app_settings`
+### 3.3 `default_settings`
 
-**Purpose.** The global defaults the header strip's autonomy dial (§2.4) writes to, plus the filesystem roots. A key/value table rather than columns-on-a-singleton-row so adding a knob at the venue costs an insert, not a migration.
+**Purpose.** The global autonomy dial (§2.4) — and only that. One row, `id` pinned to `1` by CHECK, one typed column per knob, so each setting carries its own enum and default in the DDL. The filesystem roots are not here: they're deployment config in `core/config.py`, and §5's sandbox policy is written against those same literal paths.
 
 ```sql
-CREATE TABLE app_settings (
-  key        TEXT PRIMARY KEY,
-  value_json TEXT NOT NULL,                 -- JSON scalar or object
-  updated_at TEXT NOT NULL,
-  updated_by INTEGER REFERENCES users(id)
+CREATE TABLE default_settings (
+  id           INTEGER PRIMARY KEY CHECK (id = 1),   -- singleton row
+  autonomy     TEXT    NOT NULL DEFAULT 'review'
+                 CHECK (autonomy IN ('manual','review','auto')),
+  retry_budget INTEGER NOT NULL DEFAULT 2 CHECK (retry_budget >= 0),
+  updated_at   TEXT    NOT NULL,
+  updated_by   INTEGER REFERENCES users(id)
 );
 ```
 
-| `key` | `value_json` example | Meaning |
-|---|---|---|
-| `default_autonomy` | `"review"` | Global mode: `manual` \| `review` \| `auto` |
-| `default_retry_budget` | `2` | Attempts per issue key when autonomy is `auto`; `0` = no AI fixes |
-| `inbox_path` | `"/data/inbox"` | What the watcher watches |
-| `runs_root` | `"/data/runs"` | Parent of every `run_<job_id>` directory |
-| `dedupe_enabled` | `true` | Whether a repeated `content_hash` short-circuits (turn **off** for demo reruns of the same file — worth a toggle in the UI, because you *will* drop `acme_claims_0817.txt` five times on stage) |
+| Column | Type | Key / constraint | Example | Notes |
+|---|---|---|---|---|
+| `id` | INTEGER | PK, `CHECK (id = 1)` | `1` | Singleton: seeded at first run, only ever updated |
+| `autonomy` | TEXT | enum(3), NOT NULL | `'review'` | Global mode: `manual` \| `review` \| `auto` |
+| `retry_budget` | INTEGER | NOT NULL, `>= 0` | `2` | Attempts per issue key when autonomy is `auto`; `0` = no AI fixes |
+| `updated_at` | TEXT | NOT NULL, ISO-8601 | `'2026-08-17T09:12:44Z'` | Last change to either knob; per-knob history is `events` |
+| `updated_by` | INTEGER | FK → users | `1` | Who last turned the dial |
 
-**Resolution order for autonomy:** `jobs.autonomy_mode` (per-run) → `input_schemas.autonomy_override` (per-schema) → `app_settings.default_autonomy` (global). The first non-null wins; the job row always stores the *resolved* value so history can't be rewritten by later dial changes.
+**Resolution order for autonomy:** `jobs.autonomy_mode` (per-run) → `input_schemas.autonomy_override` (per-schema) → `default_settings.autonomy` (global). The first non-null wins; the job row always stores the *resolved* value so history can't be rewritten by later dial changes.
 
 ### 3.4 `events`
 
@@ -245,9 +247,14 @@ CREATE TABLE events (
   actor          TEXT    NOT NULL CHECK (actor IN ('user','agent','system')),
   actor_user_id  INTEGER REFERENCES users(id),   -- NULL when actor != 'user'
   actor_detail   TEXT,                           -- sub-agent name for agent actors
-  verb           TEXT    NOT NULL,
-  object_type    TEXT    NOT NULL,
-  object_id      INTEGER,                        -- NULL for session/file-level events
+  verb           TEXT    NOT NULL CHECK (verb IN
+                   ('created','edited','committed','deleted','ran','paused',
+                    'resumed','fixed','proposed','interrupted','matched',
+                    'login','logout')),
+  object_type    TEXT    NOT NULL CHECK (object_type IN
+                   ('master_schema','input_schema','mapping','field','job',
+                    'file','session','settings')),
+  object_id      INTEGER,                        -- NULL for session-level events
   summary        TEXT    NOT NULL,               -- pre-rendered one-liner for the feed
   detail_json    TEXT,                           -- diff payload, error excerpt, params
   request_id     TEXT                            -- correlates the rows of one request
@@ -298,7 +305,7 @@ CREATE UNIQUE INDEX ux_inbox_hash ON inbox_files(content_hash);
 | Column | Example | Notes |
 |---|---|---|
 | `path` | `'/data/inbox/acme_claims_0817.txt'` | The watcher only picks up files whose size has been stable ≥3 s, so half-written files never get a row |
-| `content_hash` | `'9f86d081884c7d65…'` | sha256 of file bytes. UNIQUE ⇒ a redrop is caught at insert; the service catches the constraint error and writes `status='duplicate'` instead. Bypassed when `dedupe_enabled` is false |
+| `content_hash` | `'9f86d081884c7d65…'` | sha256 of file bytes. UNIQUE ⇒ a redrop is caught at insert; the service catches the constraint error and writes `status='duplicate'` instead. That card offers **Run anyway**, which starts a fresh job against the existing row — the same file, a second run |
 | `size_bytes` | `1048576` | |
 | `received_via` | `'watcher'` | `watcher` (folder) \| `upload` (drop zone) |
 | `fingerprint_json` | `{"ext":"txt","delimiter":"\t","ncols":42,"has_header":true,"row_width":null,"encoding":"utf-8","header_hash":"a13f…","first_row_len":318}` | The deterministic sniff of the first KB. `header_hash` is the normalized (lowercased, sorted) column-name set — the structural half of the watcher's two-factor match |
@@ -667,7 +674,7 @@ Every constrained-vocabulary column in one place, since these strings appear in 
 | `*.confidence` | `high` · `med` · `low` |
 | `jobs.status` | `scheduled` · `queued` · `running` · `paused` · `interrupted` · `finished` · `failed` · `cancelled` |
 | `jobs.current_step`, `job_events.step` | `import` · `precondition` · `map` · `validate` · `export` |
-| `jobs.autonomy_mode` | `manual` · `review` · `auto` |
+| `jobs.autonomy_mode`, `default_settings.autonomy` | `manual` · `review` · `auto` |
 | `job_events.kind` | `step_start` · `step_ok` · `error` · `ai_proposal` · `ai_fix` · `human_fix` · `pause` · `resume` · `interrupt` · `export` · `info` |
 | `ai_interventions.target_type`, `job_overrides.target_type` | `metadata` · `mapping` · `precondition` |
 | `ai_interventions.error_class` | `delimiter_mismatch` · `encoding_error` · `column_count` · `cast_error` · `regex_fail` · `null_in_required` · `sql_syntax` · `unknown` |
@@ -716,7 +723,7 @@ Four things beyond a straight expansion of v3 §3, each because §2/§4/§5 of *
 
 - **`inbox_files`** — §4's `POST /schemas/input/draft-from-file {file_id}` and the watcher's dedupe both need a file registry; v3 had nowhere to put a `file_id`.
 - **`job_overrides`** — §2.3's `Revert & edit` / `Rerun with my version` and §5's "only the deterministic backend can act" require run-scoped values. Without it, an autopilot fix silently mutates a committed schema, which breaks versioning and makes the autonomy pitch untrue. (Carried over from the v1/v2 designs.)
-- **`app_settings`** — §2.1's global autonomy dial had no home.
+- **`default_settings`** — §2.1's global autonomy dial had no home.
 - **`ai_interventions.outcome='proposed'` + `applied_by`** — §5's review-first mode writes proposals that wait for a human click. Folding this into `outcome` rather than adding a `proposals` table keeps one row per attempt, so the budget query stays a single `COUNT`.
 
 Plus the columns the prose already relies on: `structure_fingerprint` and `filename_pattern` (the watcher's two-factor match), `rows_kept` (the precondition count the timeline prints), `job_events.seq` (sub-second ordering), `mappings.waived` (the commit gate), and `error_class` (the third component of the issue key).

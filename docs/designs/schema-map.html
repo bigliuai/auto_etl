@@ -1,0 +1,1265 @@
+<title>AutoETL Schema Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@0,400;1,400&display=swap">
+
+<style>
+:root {
+  --ground:      #F7F8FA;
+  --surface:     #FFFFFF;
+  --surface-2:   #EFF1F5;
+  --ink:         #141821;
+  --ink-2:       #39404F;
+  --muted:       #5C6478;
+  --faint:       #8A91A2;
+  --border:      #DDE1E9;
+  --border-2:    #C7CDD9;
+  --accent:      #0B6E6E;
+  --accent-soft: #E0F0EF;
+  --accent-ink:  #075252;
+
+  --fk-cascade:  #C0491F;
+  --fk-restrict: #2563A8;
+  --fk-setnull:  #8A8FA0;
+
+  --flag-open:   #B4690E;
+  --flag-open-bg:#FBF0DC;
+  --flag-done:   #2F7D5B;
+  --flag-done-bg:#E2F1E9;
+
+  --shadow: 0 1px 2px rgba(20,24,33,.06), 0 4px 14px rgba(20,24,33,.05);
+  --shadow-lift: 0 2px 6px rgba(20,24,33,.10), 0 12px 28px rgba(20,24,33,.10);
+
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, Segoe UI, sans-serif;
+  --serif:"IBM Plex Serif", Georgia, serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground:      #10131A;
+    --surface:     #181C25;
+    --surface-2:   #212734;
+    --ink:         #E7EAF1;
+    --ink-2:       #C2C8D6;
+    --muted:       #98A0B2;
+    --faint:       #6E768A;
+    --border:      #2A3140;
+    --border-2:    #3A4354;
+    --accent:      #3FB0AE;
+    --accent-soft: #123334;
+    --accent-ink:  #7FD2D0;
+
+    --fk-cascade:  #E8794F;
+    --fk-restrict: #6BA3E0;
+    --fk-setnull:  #79808F;
+
+    --flag-open:   #E0A44A;
+    --flag-open-bg:#2E2415;
+    --flag-done:   #5FB98C;
+    --flag-done-bg:#152A21;
+
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.3);
+    --shadow-lift: 0 2px 6px rgba(0,0,0,.5), 0 12px 28px rgba(0,0,0,.45);
+  }
+}
+
+:root[data-theme="dark"] {
+  --ground:      #10131A;
+  --surface:     #181C25;
+  --surface-2:   #212734;
+  --ink:         #E7EAF1;
+  --ink-2:       #C2C8D6;
+  --muted:       #98A0B2;
+  --faint:       #6E768A;
+  --border:      #2A3140;
+  --border-2:    #3A4354;
+  --accent:      #3FB0AE;
+  --accent-soft: #123334;
+  --accent-ink:  #7FD2D0;
+
+  --fk-cascade:  #E8794F;
+  --fk-restrict: #6BA3E0;
+  --fk-setnull:  #79808F;
+
+  --flag-open:   #E0A44A;
+  --flag-open-bg:#2E2415;
+  --flag-done:   #5FB98C;
+  --flag-done-bg:#152A21;
+
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.3);
+  --shadow-lift: 0 2px 6px rgba(0,0,0,.5), 0 12px 28px rgba(0,0,0,.45);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- header ---------- */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 14px clamp(16px, 3vw, 32px) 0;
+}
+
+.topbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px 18px;
+}
+
+.wordmark {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0;
+}
+
+.subtitle {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 14px;
+  color: var(--muted);
+  margin: 0;
+}
+
+.counts {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 12px 0 13px;
+}
+
+.chipset { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.chip {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  letter-spacing: .04em;
+  padding: 4px 10px;
+  border-radius: 2px;
+  border: 1px solid var(--border-2);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background .12s, color .12s, border-color .12s;
+}
+.chip:hover { border-color: var(--accent); color: var(--accent); }
+.chip[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+:root[data-theme="dark"] .chip[aria-pressed="true"],
+:root:not([data-theme="light"]) .chip[aria-pressed="true"] { color: #0B1417; }
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+.legend-item { display: flex; align-items: center; gap: 6px; }
+.legend-swatch { width: 20px; height: 0; border-top-width: 2px; border-top-style: solid; }
+.sw-cascade  { border-top-color: var(--fk-cascade); }
+.sw-restrict { border-top-color: var(--fk-restrict); }
+.sw-setnull  { border-top-color: var(--fk-setnull); border-top-style: dashed; }
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+.toggle input { accent-color: var(--accent); margin: 0; }
+
+/* ---------- shell ---------- */
+
+.shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 384px;
+  gap: 0;
+  align-items: start;
+}
+
+@media (max-width: 1080px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- canvas ---------- */
+
+.canvas-wrap {
+  overflow-x: auto;
+  padding: 26px clamp(16px, 3vw, 32px) 48px;
+}
+
+.canvas {
+  position: relative;
+  min-width: 1240px;
+}
+
+.edges {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.edge {
+  fill: none;
+  stroke-width: 1.4;
+  opacity: .5;
+  transition: opacity .15s, stroke-width .15s;
+}
+.edge-cascade  { stroke: var(--fk-cascade); }
+.edge-restrict { stroke: var(--fk-restrict); }
+.edge-setnull  { stroke: var(--fk-setnull); stroke-dasharray: 4 3; }
+.edge.is-hot { opacity: 1; stroke-width: 2.2; }
+.edge.is-cold { opacity: .12; }
+
+.mk { transition: opacity .15s; }
+.mk-cascade  { fill: var(--fk-cascade); }
+.mk-restrict { fill: var(--fk-restrict); }
+.mk-setnull  { fill: var(--fk-setnull); }
+
+.columns {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(190px, 1fr));
+  gap: 26px;
+  align-items: start;
+}
+
+.group-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+
+.group-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.group-stage {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.group-name {
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  letter-spacing: -.005em;
+}
+
+/* ---------- table cards ---------- */
+
+.node {
+  position: relative;
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 11px 12px 12px;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  box-shadow: var(--shadow);
+  transition: border-color .14s, box-shadow .14s, transform .14s, opacity .14s;
+}
+.node:hover { border-color: var(--border-2); box-shadow: var(--shadow-lift); transform: translateY(-1px); }
+.node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.node.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow-lift);
+}
+.node.is-cold { opacity: .3; }
+
+.node-top { display: flex; align-items: baseline; gap: 8px; }
+
+.node-name {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: -.01em;
+  word-break: break-word;
+}
+
+.node-cols {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.node-purpose {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.node-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 9px;
+}
+
+.keychip {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 1.5px 5px;
+  border-radius: 2px;
+  background: var(--surface-2);
+  color: var(--muted);
+  border-left: 2px solid var(--fk-setnull);
+  white-space: nowrap;
+}
+.keychip.k-cascade  { border-left-color: var(--fk-cascade); }
+.keychip.k-restrict { border-left-color: var(--fk-restrict); }
+.keychip.k-setnull  { border-left-color: var(--fk-setnull); }
+
+.node-flag {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--flag-open-bg);
+  color: var(--flag-open);
+  border: 1px solid var(--flag-open);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- detail panel ---------- */
+
+.panel {
+  position: sticky;
+  top: 118px;
+  align-self: start;
+  max-height: calc(100vh - 130px);
+  overflow-y: auto;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  padding: 24px clamp(16px, 2vw, 26px) 40px;
+}
+
+@media (max-width: 1080px) {
+  .panel {
+    position: static;
+    max-height: none;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}
+
+.panel-eyebrow {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.panel-title {
+  font-family: var(--mono);
+  font-size: 19px;
+  font-weight: 600;
+  margin: 4px 0 0;
+  color: var(--ink);
+  letter-spacing: -.02em;
+  word-break: break-word;
+}
+
+.panel-purpose {
+  font-family: var(--serif);
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  margin: 10px 0 0;
+}
+
+.sect { margin-top: 26px; }
+
+.sect-head {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--faint);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+
+.cols { display: flex; flex-direction: column; gap: 1px; }
+
+.col-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border);
+}
+.col-row:last-child { border-bottom: 0; }
+
+.col-name {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+  word-break: break-word;
+}
+.col-name.is-pk { font-weight: 600; }
+
+.col-type {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--faint);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.col-tags { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
+
+.tag {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.tag.t-pk { background: var(--accent-soft); color: var(--accent-ink); }
+.tag.t-fk { background: var(--surface-2); color: var(--fk-restrict); }
+.tag.t-enum { color: var(--flag-open); background: var(--flag-open-bg); }
+
+.col-note {
+  grid-column: 1 / -1;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.col-note code {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  background: var(--surface-2);
+  padding: 0 3px;
+  border-radius: 2px;
+}
+
+.rels { display: flex; flex-direction: column; gap: 7px; }
+
+.rel {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+
+.rel-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+}
+.rel-link:hover { color: var(--ink); }
+.rel-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.rel-rule {
+  font-size: 9.5px;
+  letter-spacing: .05em;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: var(--surface-2);
+}
+.r-cascade  { color: var(--fk-cascade); }
+.r-restrict { color: var(--fk-restrict); }
+.r-setnull  { color: var(--fk-setnull); }
+
+.idx {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.55;
+  margin: 0 0 5px;
+  word-break: break-word;
+}
+.idx:last-child { margin-bottom: 0; }
+
+.note-card {
+  border-left: 2px solid var(--flag-open);
+  background: var(--flag-open-bg);
+  padding: 9px 11px;
+  margin-bottom: 9px;
+  border-radius: 0 2px 2px 0;
+}
+.note-card.is-done { border-left-color: var(--flag-done); background: var(--flag-done-bg); }
+
+.note-kind {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--flag-open);
+  display: block;
+  margin-bottom: 3px;
+}
+.note-card.is-done .note-kind { color: var(--flag-done); }
+
+.note-body {
+  font-family: var(--serif);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  margin: 0;
+}
+.note-body code {
+  font-family: var(--mono);
+  font-size: 11px;
+  background: rgba(128,128,128,.14);
+  padding: 0 3px;
+  border-radius: 2px;
+}
+
+.empty {
+  font-family: var(--serif);
+  font-style: italic;
+  color: var(--faint);
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+</style>
+
+<header class="topbar">
+  <div class="topbar-row">
+    <h1 class="wordmark">AutoETL · app.db</h1>
+    <p class="subtitle">Thirteen tables, laid out as the pipeline they serve.</p>
+    <span class="counts" id="counts"></span>
+  </div>
+  <div class="controls">
+    <div class="chipset" id="groupChips"></div>
+    <div class="legend">
+      <span class="legend-item"><span class="legend-swatch sw-cascade"></span>ON DELETE CASCADE</span>
+      <span class="legend-item"><span class="legend-swatch sw-restrict"></span>RESTRICT</span>
+      <span class="legend-item"><span class="legend-swatch sw-setnull"></span>SET NULL</span>
+    </div>
+    <label class="toggle">
+      <input type="checkbox" id="showUsers"> show user-attribution edges
+    </label>
+  </div>
+</header>
+
+<div class="shell">
+  <div class="canvas-wrap">
+    <div class="canvas" id="canvas">
+      <svg class="edges" id="edges" aria-hidden="true">
+        <defs>
+          <marker id="a-cascade" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="mk mk-cascade" d="M0 0 L8 4 L0 8 z"></path>
+          </marker>
+          <marker id="a-restrict" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="mk mk-restrict" d="M0 0 L8 4 L0 8 z"></path>
+          </marker>
+          <marker id="a-setnull" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="mk mk-setnull" d="M0 0 L8 4 L0 8 z"></path>
+          </marker>
+        </defs>
+      </svg>
+      <div class="columns" id="columns"></div>
+    </div>
+  </div>
+
+  <aside class="panel" id="panel" aria-live="polite"></aside>
+</div>
+
+<script>
+const GROUPS = [
+  { id: "identity",  stage: "Stage 0", name: "Identity & audit" },
+  { id: "intake",    stage: "Stage 1", name: "Intake" },
+  { id: "defs",      stage: "Stage 2", name: "Schema definitions" },
+  { id: "exec",      stage: "Stage 3", name: "Execution" },
+  { id: "heal",      stage: "Stage 4", name: "Self-healing" }
+];
+
+// t = type, pk/fk/nn/uq = flags, e = enum values, n = note
+const TABLES = [
+  {
+    id: "users", group: "identity",
+    purpose: "Identity for attribution. Real auth is a deliberate cut — the demo seeds one row — but every mutation still attributes to a user id, so the audit trail is real even though the login isn't.",
+    cols: [
+      { name: "id", t: "INTEGER", pk: true },
+      { name: "email", t: "TEXT", nn: true, uq: true, n: "Login identity." },
+      { name: "display_name", t: "TEXT", n: "Falls back to the email local-part in the feed." },
+      { name: "company_domain", t: "TEXT", nn: true, n: "Split from email at insert. Present so multi-tenant scoping is a <code>WHERE</code>, not a refactor. Not enforced in the demo." },
+      { name: "created_at", t: "TEXT", nn: true, n: "ISO-8601 UTC." }
+    ],
+    idx: []
+  },
+  {
+    id: "default_settings", group: "identity",
+    purpose: "The global autonomy dial, and only that. One row pinned by CHECK (id = 1), one typed column per knob — so every setting carries its own type, enum and default in the DDL.",
+    cols: [
+      { name: "id", t: "INTEGER", pk: true, n: "Singleton — <code>CHECK (id = 1)</code>. Reads are <code>SELECT *</code>, writes an <code>UPDATE</code>." },
+      { name: "autonomy", t: "TEXT", nn: true, e: "manual · review · auto", n: "Unprefixed — the table name already says <em>default</em>." },
+      { name: "retry_budget", t: "INTEGER", nn: true, n: "Attempts per issue key when autonomy is <code>auto</code>; <code>0</code> = no AI fixes." },
+      { name: "updated_at", t: "TEXT", nn: true, n: "Row-level: last change to either knob. Per-knob history is <code>events</code>." },
+      { name: "updated_by", t: "INTEGER", fk: "users", rule: "none", n: "Audit, not ownership — who last turned the dial, not whose dial it is." }
+    ],
+    idx: [],
+    notes: [
+      { kind: "settled", body: "Flat columns, not key/value. A <code>(key, value_json)</code> row can't declare an enum CHECK, and every read costs a <code>json_extract</code> plus a Pydantic parse to get the value back in its own type. A new knob is <code>ALTER TABLE … ADD COLUMN</code>, which SQLite runs as a metadata-only change." },
+      { kind: "settled", body: "Membership test: <em>does a human change this while the app is running?</em> <code>inbox_path</code> and <code>runs_root</code> fail it — deployment config in <code>core/config.py</code>, and <code>policy.yaml</code> grants the agent's sandbox scopes against those same literal paths. <code>dedupe_enabled</code> fails it too: a redrop is caught by <code>content_hash</code>, and its card offers <strong>Run anyway</strong>." },
+      { kind: "open", body: "The one table <code>users.company_domain</code> scoping can't reach by FK. If multi-tenancy ever lands, the singleton becomes one row per domain — a real migration, not a <code>WHERE</code>." }
+    ]
+  },
+  {
+    id: "events", group: "identity",
+    purpose: "One table serving two spec requirements — the Inbox activity feed and the audit trail. Every mutating request and every agent tool call writes exactly one row from middleware.",
+    cols: [
+      { name: "id", t: "INTEGER", pk: true },
+      { name: "ts", t: "TEXT", nn: true, n: "Feed sorts on this DESC." },
+      { name: "actor", t: "TEXT", nn: true, e: "user · agent · system" },
+      { name: "actor_user_id", t: "INTEGER", fk: "users", rule: "none", n: "Non-null iff <code>actor='user'</code>." },
+      { name: "actor_detail", t: "TEXT", n: "Which sub-agent: triage · schema-draft · fix-it." },
+      { name: "verb", t: "TEXT", nn: true, e: "created · edited · committed · deleted · ran · paused · resumed · fixed · proposed · interrupted · matched · login · logout" },
+      { name: "object_type", t: "TEXT", nn: true, e: "master_schema · input_schema · mapping · field · job · file · session · settings" },
+      { name: "object_id", t: "INTEGER", n: "Deliberately not a declared FK — polymorphic across seven tables. Integrity enforced in the service layer." },
+      { name: "summary", t: "TEXT", nn: true, n: "Pre-rendered one-liner so the feed renders without parsing JSON or joining five tables." },
+      { name: "detail_json", t: "TEXT", n: "The diff card's contents." },
+      { name: "request_id", t: "TEXT", n: "Groups the several rows one HTTP request emits." }
+    ],
+    idx: ["CREATE INDEX ix_events_ts ON events(ts DESC);", "CREATE INDEX ix_events_object ON events(object_type, object_id, ts DESC);"]
+  },
+  {
+    id: "inbox_files", group: "intake",
+    purpose: "The record of everything that arrived, however it arrived, and how it got identified. The watcher writes a row on detection; POST /inbox/upload writes an identical one — which is why drop-zone and folder-drop behave the same.",
+    cols: [
+      { name: "id", t: "INTEGER", pk: true },
+      { name: "path", t: "TEXT", nn: true, n: "Absolute, as landed. Only picked up once size has been stable ≥3 s, so half-written files never get a row." },
+      { name: "original_filename", t: "TEXT", nn: true },
+      { name: "content_hash", t: "TEXT", nn: true, uq: true, n: "sha256. UNIQUE ⇒ a redrop fails at insert and the service writes <code>status='duplicate'</code> instead." },
+      { name: "size_bytes", t: "INTEGER", nn: true },
+      { name: "received_via", t: "TEXT", nn: true, e: "watcher · upload" },
+      { name: "received_at", t: "TEXT", nn: true },
+      { name: "fingerprint_json", t: "TEXT", n: "Deterministic sniff of the first KB — delimiter, ncols, header_hash, encoding." },
+      { name: "sample_path", t: "TEXT", n: "First ~100 lines, written into /data/samples — the only input path the sandbox policy grants the agent." },
+      { name: "status", t: "TEXT", nn: true, e: "received · fingerprinted · matched · drafting · needs_review · duplicate · rejected" },
+      { name: "match_method", t: "TEXT", e: "pattern+structure · agent · human · none", n: "<code>pattern+structure</code> means no LLM was involved." },
+      { name: "match_confidence", t: "REAL", n: "NULL for deterministic matches — they aren't probabilistic, and showing 100% next to a regex match overclaims." },
+      { name: "input_schema_id", t: "INTEGER", fk: "input_schemas", rule: "setnull" }
+    ],
+    idx: ["CREATE UNIQUE INDEX ux_inbox_hash ON inbox_files(content_hash);", "CREATE INDEX ix_inbox_status ON inbox_files(status, received_at DESC);"],
+    notes: [
+      { kind: "open", body: "No status covers <em>unmatched, waiting for a human to request a draft</em> — the Manual-mode case. <code>needs_review</code> is defined as “draft ready, awaiting human,” so a manual-mode unmatched file would sit at <code>fingerprinted</code> with no state of its own." }
+    ]
+  },
+  {
+    id: "master_schemas", group: "defs",
+    purpose: "The company's target output format — one row per canonical dataset. Every input schema maps into one of these; only committed masters are selectable as a mapping target.",
+    cols: [
+      { name: "id", t: "INTEGER", pk: true },
+      { name: "name", t: "TEXT", nn: true, n: "Partial unique index allows any number of drafts named <code>claims_master</code> but only one committed one — unenforceable with a plain UNIQUE." },
+      { name: "description", t: "TEXT", n: "Fed to the schema-draft agent as context when it picks a target master." },
+      { name: "status", t: "TEXT", nn: true, e: "draft · committed" },
+      { name: "created_by", t: "INTEGER", fk: "users", rule: "none" },
+      { name: "created_at", t: "TEXT", nn: true },
+      { name: "committed_at", t: "TEXT", n: "NULL while draft." },
+      { name: "committed_by", t: "INTEGER", fk: "users", rule: "none" }
+    ],
+    idx: ["CREATE UNIQUE INDEX ux_master_name_committed\n  ON master_schemas(name) WHERE status = 'committed';"]
+  },
+  {
+    id: "master_fields", group: "defs",
+    purpose: "The field list of a target format. Drives three UI surfaces — the master-schema editor, the rows of the mapping grid, and the VALIDATE step's per-field regex checks.",
+    cols: [
+      { name: "id", t: "INTEGER", pk: true },
+      { name: "master_schema_id", t: "INTEGER", nn: true, fk: "master_schemas", rule: "cascade" },
+      { name: "ord", t: "INTEGER", nn: true, n: "Output column order. <code>UNIQUE(schema, ord)</code> makes reordering a transactional swap — do it inside one BEGIN or the constraint bites." },
+      { name: "name", t: "TEXT", nn: true, n: "Becomes the output column name and the <code>AS</code> alias, so it must be a legal SQL identifier." },
+      { name: "description", t: "TEXT", n: "Not decoration — the highest-signal context the draft agent gets for guessing what maps here." },
+      { name: "dtype", t: "TEXT", nn: true, n: "A DuckDB type name used verbatim in the export cast. No type-mapping layer." },
+      { name: "regex", t: "TEXT", n: "Applied by VALIDATE. NULL = presence-only checking." },
+      { name: "required", t: "INTEGER", nn: true, n: "Blocks commit while unmapped and unwaived; also fails VALIDATE on NULL, not just regex mismatch." },
+      { name: "example_value", t: "TEXT", n: "Passed to the agent — the difference between a right and a wrong date-format guess." }
+    ],
+    idx: ["UNIQUE (master_schema_id, name)", "UNIQUE (master_schema_id, ord)"]
+  },
+  {
+    id: "input_schemas", group: "defs",
+    purpose: "One row per (vendor, target master, file structure, version) — how to read one vendor's file and which master it becomes. The row the watcher matches against, the Studio edits, and a job points at.",
+    cols: [
+      { name: "id", t: "INTEGER", pk: true },
+      { name: "system_name", t: "TEXT", uq: true, n: "Generated at commit as <code>&lt;vendor&gt;_&lt;master&gt;_&lt;ncols|width&gt;_v&lt;n&gt;</code>. NULL while draft — SQLite permits multiple NULLs under UNIQUE, so no sentinel needed." },
+      { name: "vendor", t: "TEXT", nn: true },
+      { name: "master_schema_id", t: "INTEGER", nn: true, fk: "master_schemas", rule: "restrict" },
+      { name: "version", t: "INTEGER", nn: true },
+      { name: "status", t: "TEXT", nn: true, e: "draft · committed · archived" },
+      { name: "file_format", t: "TEXT", nn: true, e: "csv · parquet · fixed" },
+      { name: "delimiter", t: "TEXT", n: "The field the sabotaged demo file gets wrong — metadata says <code>|</code>, file is TAB." },
+      { name: "quote_char", t: "TEXT" },
+      { name: "has_header", t: "INTEGER" },
+      { name: "skip_rows", t: "INTEGER", nn: true },
+      { name: "encoding", t: "TEXT", nn: true, n: "<code>latin-1</code> is the realistic legacy failure mode and a legitimate second thing fix-it can patch." },
+      { name: "row_width", t: "INTEGER", n: "Non-null iff fixed-width." },
+      { name: "ncols", t: "INTEGER", n: "Non-null for csv/parquet. Feeds system_name and the versioning tuple." },
+      { name: "structure_fingerprint", t: "TEXT", n: "Header-set hash or width signature. The watcher's <strong>structural</strong> factor, and the third element of the versioning tuple." },
+      { name: "filename_pattern", t: "TEXT", n: "Regex. The watcher's <strong>naming</strong> factor. Both factors must agree for a deterministic match." },
+      { name: "precondition_sql", t: "TEXT", n: "A bare WHERE expression over input field names, syntax-checked through DuckDB before it can be saved." },
+      { name: "autonomy_override", t: "TEXT", n: "<code>auto:N</code> encodes mode and budget in one token. NULL ⇒ inherit global." },
+      { name: "source_file_id", t: "INTEGER", fk: "inbox_files", rule: "setnull", n: "Which dropped file the draft came from — the Studio's left panel, and the provenance line." },
+      { name: "created_by", t: "INTEGER", fk: "users", rule: "none" },
+      { name: "created_at", t: "TEXT", nn: true },
+      { name: "committed_at", t: "TEXT" },
+      { name: "committed_by", t: "INTEGER", fk: "users", rule: "none" }
+    ],
+    idx: ["UNIQUE (vendor, master_schema_id, structure_fingerprint, version)", "CREATE INDEX ix_input_schemas_live ON input_schemas(status, vendor);"],
+    notes: [
+      { kind: "settled", body: "Folder-based routing needs no DDL: match <code>filename_pattern</code> against the path <em>relative to the watched root</em> rather than the basename. <code>^acme/claims_\\d{4}\\.txt$</code> then means “only under inbox/acme/”." },
+      { kind: "settled", body: "Cost of that: moving a vendor between folders becomes a schema edit and a version bump, since folder and filename share one field. Acceptable at this scale; a separate <code>watch_subdir</code> column is the fix if it stops being." },
+      { kind: "open", body: "§2.4 says Autopilot auto-commits high-confidence drafts “as v1 drafts pending review,” but §3.11 requires <code>jobs.input_schema_id</code> to be a <em>committed</em> schema. Both can't hold — if the draft stays a draft, no job can run and the unknown-vendor demo beat never fires." },
+      { kind: "open", body: "“High confidence” has no definition. Nothing stores a threshold. Composable from what exists — e.g. auto-commit iff no required master field has a low-confidence or NULL mapping — but it's a decision the design doesn't make." }
+    ]
+  },
+  {
+    id: "input_fields", group: "defs",
+    purpose: "The source file's column list — the vocabulary mapping expressions and preconditions are written against. For fixed-width files, also the slicing instructions.",
+    cols: [
+      { name: "id", t: "INTEGER", pk: true },
+      { name: "input_schema_id", t: "INTEGER", nn: true, fk: "input_schemas", rule: "cascade" },
+      { name: "ord", t: "INTEGER", nn: true, n: "For fixed-width, cumulative width over ord gives the substring offsets — which is why ord uniqueness matters more than cosmetically here." },
+      { name: "name", t: "TEXT", nn: true, n: "From the header row, or agent-invented (<code>col_07</code>) when headerless. Must be a legal DuckDB identifier." },
+      { name: "dtype_guess", t: "TEXT", nn: true, n: "Deliberately conservative — import reads everything as VARCHAR and lets mappings cast, so a wrong guess is cosmetic rather than fatal." },
+      { name: "width", t: "INTEGER", n: "SUM(width) should equal <code>input_schemas.row_width</code>, checked at commit." },
+      { name: "sample_values_json", t: "TEXT", n: "Three real values are worth more to the agent than any type annotation." },
+      { name: "confidence", t: "TEXT", e: "high · med · low", n: "Drives the badge and whether the section auto-expands." }
+    ],
+    idx: ["UNIQUE (input_schema_id, name)", "UNIQUE (input_schema_id, ord)"]
+  },
+  {
+    id: "mappings", group: "defs",
+    purpose: "The heart of the product: one DuckDB SQL expression per master field per input schema. The MAP step builds its SELECT directly from these rows; the Studio grid is a 1:1 render of them.",
+    cols: [
+      { name: "id", t: "INTEGER", pk: true },
+      { name: "input_schema_id", t: "INTEGER", nn: true, fk: "input_schemas", rule: "cascade" },
+      { name: "master_field_id", t: "INTEGER", nn: true, fk: "master_fields", rule: "restrict", n: "With input_schema_id, the composite natural key. UNIQUE structurally prevents two expressions racing for one output column." },
+      { name: "expression_sql", t: "TEXT", n: "A scalar expression over input field names, never a full statement — the engine wraps it as <code>&lt;expr&gt; AS &lt;field&gt;</code>. NULL = unmapped." },
+      { name: "confidence", t: "TEXT", e: "high · med · low", n: "Anything failing DuckDB PREPARE is force-demoted to low with a TODO body rather than stored as silently broken SQL." },
+      { name: "source", t: "TEXT", nn: true, e: "agent · user", n: "Flips to user on any human edit — what makes “🤖 2 self-corrections” countable." },
+      { name: "syntax_ok", t: "INTEGER", n: "Cached, so the grid renders ✓/✗ without re-checking 38 expressions per page load." },
+      { name: "waived", t: "INTEGER", nn: true, n: "Separating “not done yet” from “intentionally empty” is what lets commit be blocked safely." },
+      { name: "last_edited_by", t: "INTEGER", fk: "users", rule: "none" },
+      { name: "last_edited_at", t: "TEXT" }
+    ],
+    idx: ["UNIQUE (input_schema_id, master_field_id)", "CREATE INDEX ix_mappings_schema ON mappings(input_schema_id);"]
+  },
+  {
+    id: "jobs", group: "exec",
+    purpose: "One row per execution attempt. Holds the resolved policy — never a pointer to live settings — the counters the cards display, and the rerun lineage. Append-only in spirit: reruns create children, never overwrite.",
+    cols: [
+      { name: "id", t: "INTEGER", pk: true },
+      { name: "input_schema_id", t: "INTEGER", nn: true, fk: "input_schemas", rule: "restrict", n: "Always a committed schema, enforced at job creation." },
+      { name: "inbox_file_id", t: "INTEGER", fk: "inbox_files", rule: "setnull", n: "Non-null = this run was triggered by an arrival. That's the drop→run story, in one column." },
+      { name: "parent_job_id", t: "INTEGER", fk: "jobs", rule: "setnull", n: "Set on rerun. The child gets a fresh output_dir, so nothing is overwritten and the lineage is walkable." },
+      { name: "input_path", t: "TEXT", nn: true, n: "Snapshotted — the inbox file may be archived away later." },
+      { name: "output_dir", t: "TEXT", nn: true, n: "Always <code>&lt;runs_root&gt;/&lt;job_id&gt;</code>. Holds output.parquet, sample.csv, work.duckdb, run.log." },
+      { name: "status", t: "TEXT", nn: true, e: "scheduled · queued · running · paused · interrupted · finished · failed · cancelled", n: "Only paused / interrupted / scheduled accept config edits." },
+      { name: "current_step", t: "TEXT", e: "import · precondition · map · validate · export", n: "Persisted so Resume continues from the failed step rather than restarting." },
+      { name: "current_field", t: "TEXT", n: "With current_step, powers “mapping 12/38 fields”." },
+      { name: "autonomy_mode", t: "TEXT", nn: true, e: "manual · review · auto", n: "The <strong>resolved</strong> value at creation. Copied, not referenced, so turning the dial mid-demo can't retroactively rewrite what a finished job was allowed to do." },
+      { name: "retry_budget", t: "INTEGER", nn: true, n: "Attempts per <em>issue key</em>, not per job. 0 = interrupt on first issue — the “No AI” position." },
+      { name: "rows_in", t: "INTEGER", n: "Post-import." },
+      { name: "rows_kept", t: "INTEGER", n: "Post-precondition. Three counters not two, because “where did my rows go” is the first question anyone asks." },
+      { name: "rows_out", t: "INTEGER", n: "Exported." },
+      { name: "error_summary", t: "TEXT", n: "One sentence for the interrupted card; full detail lives in job_events." },
+      { name: "scheduled_for", t: "TEXT", n: "Non-null iff created as scheduled." },
+      { name: "started_at", t: "TEXT" },
+      { name: "finished_at", t: "TEXT" },
+      { name: "created_by", t: "INTEGER", fk: "users", rule: "none" },
+      { name: "created_at", t: "TEXT", nn: true }
+    ],
+    idx: ["CREATE INDEX ix_jobs_status ON jobs(status, created_at DESC);", "CREATE INDEX ix_jobs_sched ON jobs(scheduled_for) WHERE status = 'scheduled';"],
+    notes: [
+      { kind: "settled", body: "<code>autonomy_mode</code> and <code>retry_budget</code> are a <em>record</em>, not an override — resolved once from schema-then-global and stamped in. Without them the budget check would compare this morning's failure count against this afternoon's limit." },
+      { kind: "open", body: "Rerun inheritance is unspecified. Does the child copy the parent's budget or re-resolve from current settings? And “Rerun with my version” must carry the <code>source='user'</code> overrides forward while a plain rerun carries none — the <code>source</code> column makes that a one-line WHERE, but it isn't written down." },
+      { kind: "open", body: "Manual mode on arrival: is a <code>queued</code> row created awaiting a click, or no row at all with the feed card carrying the Run button? The latter keeps “one row per execution attempt” true." },
+      { kind: "open", body: "<code>scheduled_for</code> is a single timestamp on a single row, but the UI offers “Edit schedule.” There's nowhere to store <em>every night at 2am against this schema</em>." }
+    ]
+  },
+  {
+    id: "job_events", group: "exec",
+    purpose: "The append-only event log of one run. The Job Timeline renders straight from this table with no aggregation — and the same rows stream over the WebSocket as they're written, so live view and reload view are one code path.",
+    cols: [
+      { name: "id", t: "INTEGER", pk: true },
+      { name: "job_id", t: "INTEGER", nn: true, fk: "jobs", rule: "cascade" },
+      { name: "seq", t: "INTEGER", nn: true, n: "Explicit ordering. Two events inside the same second are common at DuckDB speed, and ORDER BY ts would render them scrambled." },
+      { name: "ts", t: "TEXT", nn: true },
+      { name: "kind", t: "TEXT", nn: true, e: "step_start · step_ok · error · ai_proposal · ai_fix · human_fix · pause · resume · interrupt · export · info", n: "Chooses the timeline glyph." },
+      { name: "step", t: "TEXT", e: "import · precondition · map · validate · export", n: "NULL for job-level events." },
+      { name: "field_name", t: "TEXT" },
+      { name: "message", t: "TEXT", nn: true, n: "Pre-rendered at write time; the frontend never formats." },
+      { name: "payload_json", t: "TEXT", n: "The expandable card's body. On 🤖 rows, carries intervention_id." }
+    ],
+    idx: ["UNIQUE (job_id, seq)", "CREATE INDEX ix_job_events_job ON job_events(job_id, seq);"]
+  },
+  {
+    id: "ai_interventions", group: "heal",
+    purpose: "The agent's complete record: what it was asked, what it saw, what it changed, whether it worked. Three jobs at once — it renders the diff cards, it is the durable retry-budget ledger, and it's the audit answer to “what did the AI do to my data”.",
+    cols: [
+      { name: "id", t: "INTEGER", pk: true },
+      { name: "job_id", t: "INTEGER", nn: true, fk: "jobs", rule: "cascade" },
+      { name: "issue_key", t: "TEXT", nn: true, n: "<code>&lt;step&gt;:&lt;field?&gt;:&lt;error_class&gt;</code> — <strong>the budget-reset unit</strong>. Composed deterministically so the same failure always keys the same." },
+      { name: "step", t: "TEXT", nn: true },
+      { name: "field_name", t: "TEXT" },
+      { name: "error_class", t: "TEXT", nn: true, e: "delimiter_mismatch · encoding_error · column_count · cast_error · regex_fail · null_in_required · sql_syntax · unknown" },
+      { name: "attempt_no", t: "INTEGER", nn: true, n: "Within this issue key only. Rendered as “Fix attempt 1/2”." },
+      { name: "target_type", t: "TEXT", nn: true, e: "metadata · mapping · precondition" },
+      { name: "target_id", t: "TEXT", nn: true, n: "<code>input_schemas.delimiter</code> or <code>mappings.43</code>. A string, not an FK, because the target spans tables — validated against an allowlist before apply." },
+      { name: "old_value", t: "TEXT", n: "Captured <em>before</em> apply, which is what makes Revert & edit possible without replaying anything." },
+      { name: "new_value", t: "TEXT" },
+      { name: "rationale", t: "TEXT", n: "Shown under the diff." },
+      { name: "evidence_json", t: "TEXT", n: "The exact context handed across the bridge, including the prompt-template version. The row that lets you explain a bad fix at the venue." },
+      { name: "proposal_path", t: "TEXT", n: "The file the sandbox wrote — the only channel the agent has." },
+      { name: "outcome", t: "TEXT", nn: true, e: "proposed · applied · fixed · failed · reverted · rejected", n: "<code>failed</code> is the row that decrements the budget." },
+      { name: "applied_by", t: "INTEGER", fk: "users", rule: "none", n: "Non-null ⇒ a human authorized it. NULL + fixed ⇒ autopilot." },
+      { name: "ts", t: "TEXT", nn: true }
+    ],
+    idx: ["UNIQUE (job_id, issue_key, attempt_no)", "CREATE INDEX ix_interv_issue ON ai_interventions(job_id, issue_key);"],
+    notes: [
+      { kind: "settled", body: "Budget accounting is a query, not a heuristic: <code>consumed = COUNT(*) WHERE job_id=? AND issue_key=? AND outcome='failed'</code>. The in-memory dict is a cache over it, so a backend restart mid-run can't hand the agent a fresh budget." }
+    ]
+  },
+  {
+    id: "job_overrides", group: "heal",
+    purpose: "The invariant that makes autopilot safe to demo: a fix applies to the run, never to the committed schema. The engine reads committed-schema values overlaid with this job's overrides.",
+    cols: [
+      { name: "id", t: "INTEGER", pk: true },
+      { name: "job_id", t: "INTEGER", nn: true, fk: "jobs", rule: "cascade" },
+      { name: "target_type", t: "TEXT", nn: true, e: "metadata · mapping · precondition" },
+      { name: "target_id", t: "TEXT", nn: true, n: "Same addressing vocabulary as ai_interventions." },
+      { name: "value", t: "TEXT", n: "What the engine uses for this run instead of the schema's value." },
+      { name: "source", t: "TEXT", nn: true, e: "agent · user", n: "A human fix from the Interrupted panel writes here too — same mechanism, so Resume doesn't care who fixed it." },
+      { name: "intervention_id", t: "INTEGER", fk: "ai_interventions", rule: "setnull", n: "Provenance back to the diff card; NULL for direct human edits." },
+      { name: "created_at", t: "TEXT", nn: true }
+    ],
+    idx: ["UNIQUE (job_id, target_type, target_id)"],
+    notes: [
+      { kind: "settled", body: "Upsert-latest, one effective value per target. History isn't lost — it's in <code>ai_interventions</code> and <code>job_events</code>." }
+    ]
+  }
+];
+
+const byId = Object.fromEntries(TABLES.map(t => [t.id, t]));
+
+// derive edges from the fk declarations
+const EDGES = [];
+TABLES.forEach(t => {
+  t.cols.forEach(c => {
+    if (!c.fk) return;
+    EDGES.push({
+      from: t.id, to: c.fk, col: c.name,
+      rule: c.rule === "none" ? "setnull" : c.rule,
+      attribution: c.fk === "users"
+    });
+  });
+});
+
+const RULE_LABEL = { cascade: "CASCADE", restrict: "RESTRICT", setnull: "SET NULL", none: "SET NULL" };
+
+let selected = null;
+let activeGroups = new Set(GROUPS.map(g => g.id));
+let showUsers = false;
+
+const elColumns = document.getElementById("columns");
+const elEdges   = document.getElementById("edges");
+const elPanel   = document.getElementById("panel");
+const elChips   = document.getElementById("groupChips");
+const elCounts  = document.getElementById("counts");
+
+/* ---------- header counts ---------- */
+const totalCols = TABLES.reduce((n, t) => n + t.cols.length, 0);
+const totalOpen = TABLES.reduce((n, t) => n + (t.notes || []).filter(x => x.kind === "open").length, 0);
+elCounts.textContent = `${TABLES.length} tables · ${totalCols} columns · ${EDGES.length} foreign keys · ${totalOpen} open questions`;
+
+/* ---------- group chips ---------- */
+GROUPS.forEach(g => {
+  const b = document.createElement("button");
+  b.className = "chip";
+  b.type = "button";
+  b.textContent = g.name;
+  b.setAttribute("aria-pressed", "true");
+  b.addEventListener("click", () => {
+    if (activeGroups.has(g.id)) activeGroups.delete(g.id); else activeGroups.add(g.id);
+    if (activeGroups.size === 0) activeGroups = new Set(GROUPS.map(x => x.id));
+    syncChips();
+    render();
+  });
+  elChips.appendChild(b);
+});
+
+function syncChips() {
+  [...elChips.children].forEach((b, i) =>
+    b.setAttribute("aria-pressed", activeGroups.has(GROUPS[i].id) ? "true" : "false"));
+}
+
+document.getElementById("showUsers").addEventListener("change", e => {
+  showUsers = e.target.checked;
+  drawEdges();
+});
+
+/* ---------- build the map ---------- */
+function buildColumns() {
+  elColumns.innerHTML = "";
+  GROUPS.forEach(g => {
+    const col = document.createElement("div");
+    col.className = "group-col";
+
+    const head = document.createElement("div");
+    head.className = "group-head";
+    head.innerHTML =
+      `<span class="group-stage">${g.stage}</span>` +
+      `<span class="group-name">${g.name}</span>`;
+    col.appendChild(head);
+
+    TABLES.filter(t => t.group === g.id).forEach(t => {
+      col.appendChild(buildNode(t));
+    });
+
+    elColumns.appendChild(col);
+  });
+}
+
+function buildNode(t) {
+  const btn = document.createElement("button");
+  btn.className = "node";
+  btn.type = "button";
+  btn.id = "node-" + t.id;
+  btn.dataset.table = t.id;
+
+  const fks = t.cols.filter(c => c.fk && (c.fk !== "users"));
+  const openN = (t.notes || []).filter(x => x.kind === "open").length;
+
+  btn.innerHTML =
+    `<div class="node-top">
+       <span class="node-name">${t.id}</span>
+       <span class="node-cols">${t.cols.length} col</span>
+     </div>
+     <p class="node-purpose">${firstSentence(t.purpose)}</p>` +
+    (fks.length
+      ? `<div class="node-keys">${fks.map(c =>
+          `<span class="keychip k-${c.rule === "none" ? "setnull" : c.rule}">${c.name}</span>`).join("")}</div>`
+      : "") +
+    (openN ? `<span class="node-flag" title="${openN} open question${openN > 1 ? "s" : ""}">${openN}</span>` : "");
+
+  btn.addEventListener("click", () => select(t.id));
+  return btn;
+}
+
+function firstSentence(s) {
+  const m = s.match(/^[^.—]+[.—]?/);
+  let out = m ? m[0].trim() : s;
+  if (out.length > 96) out = out.slice(0, 93).trimEnd() + "…";
+  return out;
+}
+
+/* ---------- edges ---------- */
+function drawEdges() {
+  const canvas = document.getElementById("canvas");
+  const box = canvas.getBoundingClientRect();
+  elEdges.setAttribute("width", box.width);
+  elEdges.setAttribute("height", box.height);
+  elEdges.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
+
+  [...elEdges.querySelectorAll("path.edge")].forEach(p => p.remove());
+
+  EDGES.forEach(e => {
+    if (e.attribution && !showUsers) return;
+
+    const a = document.getElementById("node-" + e.from);
+    const b = document.getElementById("node-" + e.to);
+    if (!a || !b) return;
+    if (a.classList.contains("is-hidden") || b.classList.contains("is-hidden")) return;
+
+    const ra = rel(a.getBoundingClientRect(), box);
+    const rb = rel(b.getBoundingClientRect(), box);
+
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", route(ra, rb, e.from === e.to));
+    p.setAttribute("marker-end", `url(#a-${e.rule})`);
+    p.setAttribute("class", `edge edge-${e.rule}`);
+    p.dataset.from = e.from;
+    p.dataset.to = e.to;
+
+    elEdges.appendChild(p);
+  });
+
+  applyEdgeState();
+}
+
+function rel(r, box) {
+  return {
+    l: r.left - box.left, r: r.right - box.left,
+    t: r.top - box.top,   b: r.bottom - box.top,
+    cx: r.left - box.left + r.width / 2,
+    cy: r.top - box.top + r.height / 2
+  };
+}
+
+function route(a, b, self) {
+  if (self) {
+    const x = a.r, y1 = a.t + 14, y2 = a.b - 14;
+    return `M ${x} ${y1} C ${x + 46} ${y1 - 8}, ${x + 46} ${y2 + 8}, ${x} ${y2}`;
+  }
+
+  const dx = b.cx - a.cx, dy = b.cy - a.cy;
+
+  if (Math.abs(dx) > Math.abs(dy) * 0.7) {
+    // horizontal routing: exit the facing sides
+    const goRight = dx > 0;
+    const x1 = goRight ? a.r : a.l;
+    const x2 = goRight ? b.l : b.r;
+    const y1 = a.cy, y2 = b.cy;
+    const k = Math.max(30, Math.abs(x2 - x1) * 0.42);
+    const c1 = goRight ? x1 + k : x1 - k;
+    const c2 = goRight ? x2 - k : x2 + k;
+    return `M ${x1} ${y1} C ${c1} ${y1}, ${c2} ${y2}, ${x2} ${y2}`;
+  }
+
+  // vertical routing: same column
+  const goDown = dy > 0;
+  const y1 = goDown ? a.b : a.t;
+  const y2 = goDown ? b.t : b.b;
+  const x1 = a.cx, x2 = b.cx;
+  const k = Math.max(22, Math.abs(y2 - y1) * 0.45);
+  const c1 = goDown ? y1 + k : y1 - k;
+  const c2 = goDown ? y2 - k : y2 + k;
+  return `M ${x1} ${y1} C ${x1} ${c1}, ${x2} ${c2}, ${x2} ${y2}`;
+}
+
+function applyEdgeState() {
+  const paths = [...elEdges.querySelectorAll("path.edge")];
+  paths.forEach(p => {
+    p.classList.remove("is-hot", "is-cold");
+    if (!selected) return;
+    if (p.dataset.from === selected || p.dataset.to === selected) p.classList.add("is-hot");
+    else p.classList.add("is-cold");
+  });
+}
+
+/* ---------- selection ---------- */
+function neighbours(id) {
+  const s = new Set([id]);
+  EDGES.forEach(e => {
+    if (e.attribution && !showUsers) return;
+    if (e.from === id) s.add(e.to);
+    if (e.to === id) s.add(e.from);
+  });
+  return s;
+}
+
+function select(id) {
+  selected = (selected === id) ? null : id;
+  render();
+  if (selected) {
+    const n = document.getElementById("node-" + selected);
+    if (n) n.focus({ preventScroll: true });
+  }
+}
+
+function render() {
+  const near = selected ? neighbours(selected) : null;
+
+  TABLES.forEach(t => {
+    const n = document.getElementById("node-" + t.id);
+    if (!n) return;
+    const inGroup = activeGroups.has(t.group);
+    n.classList.toggle("is-hidden", false);
+    n.classList.toggle("is-selected", t.id === selected);
+    n.classList.toggle("is-cold", !inGroup || (near ? !near.has(t.id) : false));
+    n.setAttribute("aria-pressed", t.id === selected ? "true" : "false");
+  });
+
+  drawEdges();
+  renderPanel();
+}
+
+/* ---------- detail panel ---------- */
+function renderPanel() {
+  if (!selected) {
+    const open = TABLES.flatMap(t => (t.notes || [])
+      .filter(x => x.kind === "open")
+      .map(x => ({ table: t.id, ...x })));
+
+    elPanel.innerHTML =
+      `<span class="panel-eyebrow">Review queue</span>
+       <h2 class="panel-title">${open.length} open questions</h2>
+       <p class="panel-purpose">Pick a table to read its columns, its foreign keys, and the notes attached to it. These are the decisions the design leaves unresolved — each one blocks a line of DDL or a branch of <code>job_service</code>.</p>
+       <div class="sect">
+         <div class="sect-head">Unresolved</div>
+         ${open.map(o =>
+           `<div class="note-card">
+              <span class="note-kind">${o.table}</span>
+              <p class="note-body">${o.body}</p>
+            </div>`).join("")}
+       </div>`;
+    return;
+  }
+
+  const t = byId[selected];
+  const out = EDGES.filter(e => e.from === t.id);
+  const inc = EDGES.filter(e => e.to === t.id);
+
+  elPanel.innerHTML =
+    `<span class="panel-eyebrow">${GROUPS.find(g => g.id === t.group).name}</span>
+     <h2 class="panel-title">${t.id}</h2>
+     <p class="panel-purpose">${t.purpose}</p>
+
+     <div class="sect">
+       <div class="sect-head">Columns · ${t.cols.length}</div>
+       <div class="cols">${t.cols.map(colRow).join("")}</div>
+     </div>
+
+     ${out.length ? `<div class="sect">
+       <div class="sect-head">References out</div>
+       <div class="rels">${out.map(e =>
+         `<div class="rel">
+            <code>${e.col}</code> →
+            <button class="rel-link" data-goto="${e.to}">${e.to}</button>
+            <span class="rel-rule r-${e.rule}">${RULE_LABEL[e.rule]}</span>
+          </div>`).join("")}</div>
+     </div>` : ""}
+
+     ${inc.length ? `<div class="sect">
+       <div class="sect-head">Referenced by</div>
+       <div class="rels">${inc.map(e =>
+         `<div class="rel">
+            <button class="rel-link" data-goto="${e.from}">${e.from}</button>
+            <span>.${e.col}</span>
+            <span class="rel-rule r-${e.rule}">${RULE_LABEL[e.rule]}</span>
+          </div>`).join("")}</div>
+     </div>` : ""}
+
+     ${(t.idx && t.idx.length) ? `<div class="sect">
+       <div class="sect-head">Keys & indexes</div>
+       ${t.idx.map(i => `<p class="idx">${escapeHtml(i)}</p>`).join("")}
+     </div>` : ""}
+
+     ${(t.notes && t.notes.length) ? `<div class="sect">
+       <div class="sect-head">Review notes</div>
+       ${t.notes.map(n =>
+         `<div class="note-card${n.kind === "settled" ? " is-done" : ""}">
+            <span class="note-kind">${n.kind === "settled" ? "Settled" : "Open question"}</span>
+            <p class="note-body">${n.body}</p>
+          </div>`).join("")}
+     </div>` : ""}`;
+
+  elPanel.querySelectorAll("[data-goto]").forEach(b =>
+    b.addEventListener("click", () => select(b.dataset.goto)));
+  elPanel.scrollTop = 0;
+}
+
+function colRow(c) {
+  const tags = [];
+  if (c.pk) tags.push(`<span class="tag t-pk">PK</span>`);
+  if (c.fk) tags.push(`<span class="tag t-fk">FK → ${c.fk}</span>`);
+  if (c.nn) tags.push(`<span class="tag">NOT NULL</span>`);
+  if (c.uq) tags.push(`<span class="tag">UNIQUE</span>`);
+  if (c.e)  tags.push(`<span class="tag t-enum">ENUM</span>`);
+
+  return `<div class="col-row">
+    <span class="col-name${c.pk ? " is-pk" : ""}">${c.name}</span>
+    <span class="col-type">${c.t}</span>
+    ${tags.length ? `<div class="col-tags">${tags.join("")}</div>` : ""}
+    ${c.e ? `<div class="col-note"><code>${c.e}</code></div>` : ""}
+    ${c.n ? `<div class="col-note">${c.n}</div>` : ""}
+  </div>`;
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>]/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[m]));
+}
+
+/* ---------- keyboard ---------- */
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && selected) { selected = null; render(); }
+});
+
+/* ---------- boot ---------- */
+buildColumns();
+render();
+
+let raf = null;
+window.addEventListener("resize", () => {
+  if (raf) cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(drawEdges);
+});
+document.querySelector(".canvas-wrap").addEventListener("scroll", () => {
+  if (raf) cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(drawEdges);
+});
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawEdges);
+</script>
