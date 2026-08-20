@@ -306,7 +306,7 @@ CREATE UNIQUE INDEX ux_inbox_hash ON inbox_files(content_hash);
 | `path` | `'/data/inbox/acme_claims_0817.txt'` | Absolute, wherever the user pointed the picker. Nothing is copied there and nothing is ever moved away — the row references a file the system does not own |
 | `content_hash` | `'9f86d081884c7d65…'` | sha256 of file bytes. UNIQUE ⇒ re-adding the same bytes is caught at insert. A single-file add writes `status='duplicate'` instead, and that card offers **Run anyway**, which starts a fresh job against the existing row — the same file, a second run. A folder add counts the collision and skips it, so pointing at the same folder next week ingests only what is new |
 | `size_bytes` | `1048576` | |
-| `fingerprint_json` | `{"ext":"txt","delimiter":"\t","ncols":42,"has_header":true,"row_width":null,"encoding":"utf-8","header_hash":"a13f…","first_row_len":318}` | The deterministic sniff of the first KB. `header_hash` is the normalized (lowercased, sorted) column-name set — the structural half of the matcher's two-factor check |
+| `fingerprint_json` | `{"ext":"txt","delimiter":"\t","ncols":42,"has_header":true,"row_width":null,"encoding":"utf-8","header_hash":"a13f…","first_row_len":318}` | The deterministic sniff of the first KB. `header_hash` is the normalized (lowercased, sorted) column-name set — the **structure** factor of the matcher's three-factor check, and `ext` derives the **format** factor |
 | `sample_path` | `'/data/samples/17_head.txt'` | Written into the sandbox-readable `/data/samples`, which is the *only* input path the OpenShell policy (§5) grants the agent |
 | `status` | `'matched'` | `received` → `fingerprinted` → then one of `matched` (exactly one committed schema agreed on both pattern and structure) / `drafting` (triage said no match, schema-draft running) / `needs_review` (draft ready, awaiting human) / `duplicate` / `rejected` (unreadable, zero rows) |
 | `match_method` | `'pattern+structure'` | `pattern+structure` = deterministic, no LLM involved. `agent` = triage sub-agent resolved an ambiguous case. `human` = resolved from the feed card |
@@ -420,7 +420,7 @@ CREATE TABLE input_schemas (
 | `master_schema_id` | INTEGER | `3` | FK → `master_schemas`. `RESTRICT`: a master with input schemas pointing at it can't be deleted |
 | `version` | INTEGER | `3` | Bumped per the rule below |
 | `status` | TEXT | `'committed'` | `draft` (Schema Studio work-in-progress; saved partial state re-renders as an in-progress feed card) → `committed` (the matcher will match against it, jobs may run it) → `archived` (superseded by a higher version; retained because old jobs reference it) |
-| `file_format` | TEXT | `'csv'` | `csv` (any delimited text), `parquet`, `fixed` (fixed-width) |
+| `file_format` | TEXT | `'csv'` | `csv` (any delimited text), `parquet`, `fixed` (fixed-width). The matcher's **format** factor: parquet and CSV of one feed share a header hash, so without this a loose `filename_pattern` lets a .parquet match a csv schema and IMPORT hands a binary file to `read_csv` |
 | `delimiter` | TEXT | `','`, `'\|'`, `'\t'` | Stored as the literal character. NULL for parquet/fixed. **This is the field the sabotaged demo file gets wrong** — metadata says `\|`, file is TAB — and the field `fix-it` patches on attempt 1 (§2.3) |
 | `quote_char` | TEXT | `'"'`, `NULL` | Passed to `read_csv` |
 | `has_header` | INTEGER | `1` | Whether row 1 is names, not data |
@@ -429,7 +429,7 @@ CREATE TABLE input_schemas (
 | `row_width` | INTEGER | `318` / `NULL` | Total record length; non-null iff `file_format='fixed'` |
 | `ncols` | INTEGER | `42` / `NULL` | Column count; non-null for csv/parquet. Feeds `system_name` and the versioning tuple |
 | `structure_fingerprint` | TEXT | `'hdr:a13f8c2e'` or `'fw:318'` | Normalized header-set hash (csv/parquet) or width signature (fixed). The matcher's **structural** factor, and the third element of the versioning tuple — a vendor that changes its column set gets a genuinely new lineage, not a version bump |
-| `filename_pattern` | TEXT | `'^acme_claims_\d{4}\.txt$'` | Regex, agent-suggested with a live tester in the UI. The matcher's **naming** factor. Both factors must agree for a deterministic match |
+| `filename_pattern` | TEXT | `'^acme_claims_\d{4}\.txt$'` | Regex, agent-suggested with a live tester in the UI. The matcher's **naming** factor. All three factors must agree for a deterministic match |
 | `precondition_sql` | TEXT | `"status_cd <> 'VOID' AND paid_amt > 0"` | A bare WHERE expression (no `WHERE` keyword) over *input* field names, applied as a filtered view. Syntax-checked through DuckDB before it can be saved |
 | `autonomy_override` | TEXT | `'auto:2'`, `'review'`, `NULL` | Per-schema policy. `auto:N` encodes mode and budget in one token; parsed at job creation into `jobs.autonomy_mode` + `jobs.retry_budget`. NULL ⇒ inherit global |
 | `source_file_id` | INTEGER | `17` | Which dropped file the draft was generated from — the sample the Studio's left panel renders, and the provenance line for "where did this schema come from" |
@@ -724,7 +724,7 @@ Four things beyond a straight expansion of v3 §3, each because §2/§4/§5 of *
 - **`default_settings`** — §2.1's global autonomy dial had no home.
 - **`ai_interventions.outcome='proposed'` + `applied_by`** — §5's review-first mode writes proposals that wait for a human click. Folding this into `outcome` rather than adding a `proposals` table keeps one row per attempt, so the budget query stays a single `COUNT`.
 
-Plus the columns the prose already relies on: `structure_fingerprint` and `filename_pattern` (the matcher's two-factor match), `rows_kept` (the precondition count the timeline prints), `job_events.seq` (sub-second ordering), `mappings.waived` (the commit gate), and `error_class` (the third component of the issue key).
+Plus the columns the prose already relies on: `structure_fingerprint`, `filename_pattern`, and `file_format` (the matcher's three-factor match), `rows_kept` (the precondition count the timeline prints), `job_events.seq` (sub-second ordering), `mappings.waived` (the commit gate), and `error_class` (the third component of the issue key).
 
 ---
 
@@ -765,7 +765,7 @@ One entry point. `POST /inbox/add {path, recursive?}` stats the path and registe
 
 The path itself comes from `GET /fs/list`, which enumerates the server's own directories for §2.1's picker. That indirection is not decoration: a browser will not hand JavaScript a real filesystem path, so a drag-and-drop upload can only supply bytes — which on a single-box deployment means copying a file from the GB10 to itself. Having the server enumerate its own disk is what makes "no copies" achievable at all, and it is why `/fs/list` shares `/inbox/add`'s `INGEST_ROOTS` bound rather than browsing the whole machine.
 
-Then, per file: fingerprint (extension, first-KB sniff of delimiter/width, header row, column count) → test against every committed schema's `filename_pattern` **and** structural metadata (both must agree — this is your "confirm the file really matches" check) → exactly one match ⇒ create job per that schema's autonomy mode; zero or ambiguous matches ⇒ invoke draft agent ⇒ `schema_draft` card. One file, one job, always — a folder of 20 files is 20 independent jobs, so one bad file can't take the other 19 down with it.
+Then, per file: fingerprint (extension, first-KB sniff of delimiter/width, header row, column count) → test against every committed schema's `filename_pattern`, structural metadata, **and** `file_format` (all three must agree — this is your "confirm the file really matches" check) → exactly one match ⇒ create job per that schema's autonomy mode; zero or ambiguous matches ⇒ invoke draft agent ⇒ `schema_draft` card. One file, one job, always — a folder of 20 files is 20 independent jobs, so one bad file can't take the other 19 down with it.
 
 `ux_inbox_hash` makes re-adding idempotent: point at the same folder next week and only the new files are ingested. A collision from a single-file add surfaces the duplicate card with **Run anyway**; from a folder add it is counted and skipped, and the response is `{created, skipped}`.
 

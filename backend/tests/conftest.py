@@ -83,3 +83,33 @@ def csv_file(sandbox: Path) -> Path:
         encoding="utf-8",
     )
     return p
+
+
+@pytest.fixture
+def committed_master(data_dir: Path, user: dict) -> dict:
+    """A committed `claims_master` — §3.7's example field list, which is also what the
+    demo files are shaped to feed. Committed because §3.6 only lets committed masters
+    be a mapping target, so a draft one would fail every test that uses it."""
+    from app.services import schema_service
+
+    master = schema_service.create_master(
+        "claims_master",
+        "Canonical claims feed consumed by the warehouse",
+        [
+            {"name": "member_id", "dtype": "VARCHAR", "regex": r"^[A-Z]\d{3}$", "required": True},
+            {"name": "full_name", "dtype": "VARCHAR", "required": False},
+            {"name": "dob", "dtype": "DATE", "regex": r"^\d{4}-\d{2}-\d{2}$", "required": True},
+            {"name": "claim_amount", "dtype": "DECIMAL(12,2)", "required": True},
+            {"name": "plan_code", "dtype": "VARCHAR", "required": False},
+        ],
+        user=user,
+    )
+    return schema_service.commit_master(master["id"], user=user)
+
+
+@pytest.fixture
+def added_file(sandbox: Path, csv_file: Path, user: dict) -> dict:
+    """One fingerprinted inbox row, added the way the API adds it."""
+    from app.services import intake
+
+    return intake.add(str(csv_file), user=user)["added"][0]

@@ -6,9 +6,17 @@
 import type {
   AddResult,
   ApiError,
+  CheckResult,
+  Confidence,
   DirListing,
   FeedPage,
+  GateResult,
   InboxFile,
+  InputSchema,
+  InputFieldInput,
+  MasterFieldInput,
+  MasterSchema,
+  SchemaStatus,
   User,
 } from './types';
 
@@ -79,6 +87,9 @@ export const inbox = {
     }),
 
   files: (limit = 50) => request<InboxFile[]>(`/inbox/files?limit=${limit}`),
+
+  /** Removes the inbox record and generated sample, never the original source file. */
+  delete: (file_id: number) => request<void>(`/inbox/files/${file_id}`, { method: 'DELETE' }),
 };
 
 export const feed = {
@@ -86,4 +97,77 @@ export const feed = {
     request<FeedPage>(
       `/feed?limit=${limit}${beforeId ? `&before_id=${beforeId}` : ''}`,
     ),
+};
+
+export const schemas = {
+  masters: (status?: SchemaStatus) =>
+    request<MasterSchema[]>(`/schemas/master${status ? `?status=${status}` : ''}`),
+
+  master: (id: number) => request<MasterSchema>(`/schemas/master/${id}`),
+
+  createMaster: (body: { name: string; description?: string | null; fields: MasterFieldInput[] }) =>
+    request<MasterSchema>('/schemas/master', { method: 'POST', body: JSON.stringify(body) }),
+
+  /** `fields`, when present, replaces the whole list — the server renumbers `ord`. */
+  patchMaster: (id: number, patch: { name?: string; description?: string | null; fields?: MasterFieldInput[] }) =>
+    request<MasterSchema>(`/schemas/master/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+
+  commitMaster: (id: number) =>
+    request<MasterSchema>(`/schemas/master/${id}/commit`, { method: 'POST' }),
+
+  /** Back to draft so it can be corrected. Refused while any input schema maps into
+   *  it — saving an edit does this implicitly. */
+  uncommitMaster: (id: number) =>
+    request<MasterSchema>(`/schemas/master/${id}/uncommit`, { method: 'POST' }),
+
+  /** Drafts only — the server answers 409 for anything committed. */
+  deleteMaster: (id: number) => request<void>(`/schemas/master/${id}`, { method: 'DELETE' }),
+
+  deleteInput: (id: number) => request<void>(`/schemas/input/${id}`, { method: 'DELETE' }),
+
+  /** List view: fields and mappings are omitted server-side, so this stays cheap. */
+  inputs: (status?: SchemaStatus) =>
+    request<InputSchema[]>(`/schemas/input${status ? `?status=${status}` : ''}`),
+
+  input: (id: number) => request<InputSchema>(`/schemas/input/${id}`),
+
+  /** Deterministic drafting — every parse setting comes from the file's fingerprint. */
+  fromFile: (file_id: number, vendor: string, master_schema_id: number | null) =>
+    request<InputSchema>('/schemas/input/from-file', {
+      method: 'POST',
+      body: JSON.stringify({ file_id, vendor, master_schema_id }),
+    }),
+
+  patchInput: (id: number, patch: Partial<Pick<InputSchema,
+    'vendor' | 'file_format' | 'delimiter' | 'quote_char' | 'has_header' | 'skip_rows' |
+    'encoding' | 'row_width' | 'ncols' | 'filename_pattern' | 'precondition_sql' |
+    'autonomy_override' | 'master_schema_id'>> & { fields?: InputFieldInput[] }) =>
+    request<InputSchema>(`/schemas/input/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  /** Returns the whole schema: saving a mapping changes the gate, and the commit
+   *  button reads it. */
+  setMapping: (
+    id: number,
+    masterFieldId: number,
+    body: { expression_sql?: string | null; confidence?: Confidence },
+  ) =>
+    request<InputSchema>(`/schemas/input/${id}/mappings/${masterFieldId}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+
+  gate: (id: number) => request<GateResult>(`/schemas/input/${id}/gate`),
+
+  commitInput: (id: number) =>
+    request<InputSchema>(`/schemas/input/${id}/commit`, { method: 'POST' }),
+
+  /** Syntax check + row-1 preview. Stores nothing — safe to call while typing. */
+  check: (input_schema_id: number, expression: string, kind: 'mapping' | 'precondition' = 'mapping') =>
+    request<CheckResult>('/mappings/check', {
+      method: 'POST',
+      body: JSON.stringify({ expression, input_schema_id, kind }),
+    }),
 };

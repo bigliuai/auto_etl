@@ -7,10 +7,14 @@
 --   users, sessions      auth (register / login / logout)
 --   events               activity feed + audit trail (§3.4)
 --   inbox_files          every file pointed at via POST /inbox/add (§3.5)
+--   master_schemas       target output formats (§3.6)
+--   master_fields        their field lists (§3.7)
+--   input_schemas        how to read one vendor feed, and what it becomes (§3.8)
+--   input_fields         the source column list (§3.9)
+--   mappings             one SQL expression per master field (§3.10)
 --
--- Still in §3, not yet needed: default_settings, master_schemas, master_fields,
--- input_schemas, input_fields, mappings, jobs, job_events, ai_interventions,
--- job_overrides.
+-- Still in §3, not yet needed: default_settings, jobs, job_events,
+-- ai_interventions, job_overrides.
 --
 -- Conventions (§3.0): INTEGER PK rowid aliases · ISO-8601 UTC TEXT timestamps ·
 -- 0/1 INTEGER booleans with CHECK · TEXT enums with explicit CHECK · FK cascade
@@ -100,9 +104,11 @@ CREATE INDEX IF NOT EXISTS ix_events_object ON events(object_type, object_id, ts
 -- ux_inbox_hash is what makes re-adding idempotent. Point at the same folder next week
 -- and only the new files insert; the rest raise IntegrityError and are skipped.
 --
--- Deferred to the schema slice, because a FK to a table that does not exist yet fails
--- even for NULL values: input_schema_id, match_method, match_confidence (§3.5). There
--- is no matching to record until input_schemas is transcribed.
+-- input_schema_id / match_method / match_confidence were deferred until input_schemas
+-- existed — a FK to a missing table fails at insert even for NULL values. They are the
+-- output of the three-factor match (§3.8). match_confidence stays NULL for a
+-- deterministic match: a regex either matched or it did not, and printing "100%" next
+-- to it would overclaim. It is for the triage agent, which is genuinely probabilistic.
 CREATE TABLE IF NOT EXISTS inbox_files (
   id                INTEGER PRIMARY KEY,
   path              TEXT    NOT NULL,          -- absolute, where the user pointed
@@ -114,8 +120,142 @@ CREATE TABLE IF NOT EXISTS inbox_files (
   sample_path       TEXT,                      -- first ~100 lines, agent-readable copy
   status            TEXT    NOT NULL CHECK (status IN
                       ('received','fingerprinted','matched','drafting',
-                       'needs_review','duplicate','rejected'))
+                       'needs_review','duplicate','rejected')),
+  match_method      TEXT    CHECK (match_method IS NULL OR match_method IN
+                      ('pattern+structure','agent','human','none')),
+  match_confidence  REAL,                      -- 0.0-1.0, agent-set; NULL if deterministic
+  input_schema_id   INTEGER REFERENCES input_schemas(id) ON DELETE SET NULL
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_inbox_hash   ON inbox_files(content_hash);
 CREATE INDEX        IF NOT EXISTS ix_inbox_status ON inbox_files(status, received_at DESC);
+
+
+-- master_schemas (§3.6) — the company's target output formats, one row per canonical
+-- dataset. Every input schema maps *into* one of these, and only committed ones are
+-- selectable as a target.
+--
+-- The partial unique index is the whole point: any number of drafts may be called
+-- claims_master while exactly one committed row may. A plain UNIQUE cannot express
+-- that, and without it a second commit would silently create an ambiguous target.
+CREATE TABLE IF NOT EXISTS master_schemas (
+  id           INTEGER PRIMARY KEY,
+  name         TEXT    NOT NULL,
+  description  TEXT,                            -- context for the draft agent's target pick
+  status       TEXT    NOT NULL DEFAULT 'draft'
+                 CHECK (status IN ('draft','committed')),
+  created_by   INTEGER REFERENCES users(id),
+  created_at   TEXT    NOT NULL,
+  committed_at TEXT,                            -- NULL while draft
+  committed_by INTEGER REFERENCES users(id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_master_name_committed
+  ON master_schemas(name) WHERE status = 'committed';
+
+
+-- master_fields (§3.7) — the field list of a target format. Drives three surfaces: the
+-- master editor, the *rows* of the Studio mapping grid, and VALIDATE's regex checks.
+--
+-- UNIQUE(ord) means reordering is a transactional swap, not two UPDATEs — the second
+-- one collides with the first inside the same statement otherwise.
+CREATE TABLE IF NOT EXISTS master_fields (
+  id               INTEGER PRIMARY KEY,
+  master_schema_id INTEGER NOT NULL REFERENCES master_schemas(id) ON DELETE CASCADE,
+  ord              INTEGER NOT NULL,            -- 1-based output column order
+  name             TEXT    NOT NULL,            -- becomes the AS alias, so: legal identifier
+  description      TEXT,                        -- highest-signal context the draft agent gets
+  dtype            TEXT    NOT NULL DEFAULT 'VARCHAR',   -- a DuckDB type name, used verbatim
+  regex            TEXT,                        -- validation pattern; NULL = presence only
+  required         INTEGER NOT NULL DEFAULT 0 CHECK (required IN (0,1)),
+  example_value    TEXT,
+  UNIQUE (master_schema_id, name),
+  UNIQUE (master_schema_id, ord)
+);
+
+
+-- input_schemas (§3.8) — one row per (vendor, target master, file structure, version).
+-- The row the matcher tests a file against, the Studio edits, and a job points at.
+--
+-- system_name is NULL while draft: a draft has no stable identity yet, and SQLite's
+-- UNIQUE permits multiple NULLs, so this needs no sentinel value.
+--
+-- The 4-column uniqueness is the versioning rule's enforcement: two concurrent commits
+-- of the same lineage fail loudly rather than minting two v3s. It is a partial index
+-- rather than a table constraint because a *draft* has no version identity yet — it
+-- carries the DEFAULT 1 until commit assigns the real number, exactly as system_name
+-- carries NULL. Constraining drafts would mean a vendor could only ever have one
+-- unfinished schema per lineage, which is a Schema Studio limitation nobody asked for.
+CREATE TABLE IF NOT EXISTS input_schemas (
+  id                    INTEGER PRIMARY KEY,
+  system_name           TEXT    UNIQUE,         -- '<vendor>_<master>_<ncols|width>_v<n>'
+  vendor                TEXT    NOT NULL,
+  master_schema_id      INTEGER REFERENCES master_schemas(id) ON DELETE RESTRICT,
+  version               INTEGER NOT NULL DEFAULT 1,
+  status                TEXT    NOT NULL DEFAULT 'draft'
+                          CHECK (status IN ('draft','committed','archived')),
+  file_format           TEXT    NOT NULL CHECK (file_format IN ('csv','parquet','fixed')),
+  delimiter             TEXT,                   -- csv only, the literal character
+  quote_char            TEXT,                   -- csv only
+  has_header            INTEGER DEFAULT 1 CHECK (has_header IN (0,1)),
+  skip_rows             INTEGER NOT NULL DEFAULT 0,
+  encoding              TEXT    NOT NULL DEFAULT 'utf-8',
+  row_width             INTEGER,                -- fixed only
+  ncols                 INTEGER,                -- csv/parquet
+  structure_fingerprint TEXT,                   -- 'hdr:a13f8c2e' | 'fw:318'
+  filename_pattern      TEXT,                   -- regex, the matcher's naming factor
+  precondition_sql      TEXT,                   -- bare WHERE expression over input fields
+  autonomy_override     TEXT,                   -- NULL | 'manual' | 'review' | 'auto:N'
+  source_file_id        INTEGER REFERENCES inbox_files(id) ON DELETE SET NULL,
+  created_by            INTEGER REFERENCES users(id),
+  created_at            TEXT    NOT NULL,
+  committed_at          TEXT,
+  committed_by          INTEGER REFERENCES users(id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_input_lineage_version
+  ON input_schemas(vendor, master_schema_id, structure_fingerprint, version)
+  WHERE status IN ('committed','archived');
+
+-- The matcher's candidate scan: every committed row, filtered no further in SQL
+-- because both remaining factors are regex and hash comparisons.
+CREATE INDEX IF NOT EXISTS ix_input_schemas_live ON input_schemas(status, vendor);
+
+
+-- input_fields (§3.9) — the source file's column list: the vocabulary mapping
+-- expressions and preconditions are written against, and for fixed-width files the
+-- slicing instructions (cumulative width over ord gives the offsets).
+CREATE TABLE IF NOT EXISTS input_fields (
+  id                 INTEGER PRIMARY KEY,
+  input_schema_id    INTEGER NOT NULL REFERENCES input_schemas(id) ON DELETE CASCADE,
+  ord                INTEGER NOT NULL,          -- source column position
+  name               TEXT    NOT NULL,          -- header name, or agent-invented col_07
+  dtype_guess        TEXT    NOT NULL DEFAULT 'VARCHAR',
+  width              INTEGER,                   -- fixed only; SUM(width) = row_width
+  sample_values_json TEXT,                      -- JSON array of <=3 strings
+  confidence         TEXT CHECK (confidence IS NULL OR confidence IN ('high','med','low')),
+  UNIQUE (input_schema_id, name),
+  UNIQUE (input_schema_id, ord)
+);
+
+
+-- mappings (§3.10) — one DuckDB scalar expression per master field per input schema.
+-- MAP builds its SELECT straight from these rows; the Studio grid is a 1:1 render.
+--
+-- UNIQUE(input_schema_id, master_field_id) makes the grid's save an upsert and makes
+-- two expressions racing for one output column structurally impossible.
+--
+CREATE TABLE IF NOT EXISTS mappings (
+  id              INTEGER PRIMARY KEY,
+  input_schema_id INTEGER NOT NULL REFERENCES input_schemas(id) ON DELETE CASCADE,
+  master_field_id INTEGER NOT NULL REFERENCES master_fields(id) ON DELETE RESTRICT,
+  expression_sql  TEXT,                         -- NULL = unmapped
+  confidence      TEXT CHECK (confidence IS NULL OR confidence IN ('high','med','low')),
+  source          TEXT NOT NULL DEFAULT 'agent' CHECK (source IN ('agent','user')),
+  syntax_ok       INTEGER CHECK (syntax_ok IS NULL OR syntax_ok IN (0,1)),
+  last_edited_by  INTEGER REFERENCES users(id),
+  last_edited_at  TEXT,
+  UNIQUE (input_schema_id, master_field_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_mappings_schema ON mappings(input_schema_id);

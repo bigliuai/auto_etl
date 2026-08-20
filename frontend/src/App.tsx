@@ -1,10 +1,17 @@
 // App shell: router, WS connection, global header strip
 //
-// Auth and the Inbox are wired. Schema Studio / Job Timeline mount here as they land.
+// The routes are the pipeline: / ingest → /schemas → /jobs → /output, with a detail
+// route under the stage it belongs to (/schema/:id, /job/:id). Every one of them is
+// mounted, including the two whose backend lands with the ETL slice — their pages say
+// so rather than the nav hiding them.
 
 import { useEffect, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Inbox from './routes/Inbox';
+import Jobs from './routes/Jobs';
+import Output from './routes/Output';
+import SchemaStudio from './routes/SchemaStudio';
+import Schemas from './routes/Schemas';
 import { Toaster } from './components/common/Toaster';
 import Login from './routes/Login';
 import Register from './routes/Register';
@@ -41,7 +48,13 @@ export default function App() {
           path="/register"
           element={authReady && user ? <Navigate to="/" replace /> : <Register />}
         />
+
         <Route path="/" element={<RequireAuth><Inbox /></RequireAuth>} />
+        <Route path="/schemas" element={<RequireAuth><Schemas /></RequireAuth>} />
+        <Route path="/schema/:id" element={<RequireAuth><SchemaStudio /></RequireAuth>} />
+        <Route path="/jobs" element={<RequireAuth><Jobs /></RequireAuth>} />
+        <Route path="/output" element={<RequireAuth><Output /></RequireAuth>} />
+
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

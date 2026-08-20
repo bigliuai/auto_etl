@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from ...models.inbox import AddRequest, AddResult, DirListingOut, InboxFileOut
 from ...services import intake
@@ -28,7 +28,7 @@ def _http(exc: intake.IntakeError) -> HTTPException:
     rejected path means."""
     if isinstance(exc, intake.PathNotAllowed):
         code = status.HTTP_403_FORBIDDEN
-    elif isinstance(exc, intake.PathNotFound):
+    elif isinstance(exc, (intake.PathNotFound, intake.InboxFileNotFound)):
         code = status.HTTP_404_NOT_FOUND
     else:                                   # TooManyFiles, and anything added later
         code = status.HTTP_400_BAD_REQUEST
@@ -83,3 +83,15 @@ def list_files(
     finally:
         conn.close()
     return [InboxFileOut.from_row(dict(r)) for r in rows]
+
+
+@router.delete("/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+def delete_file(
+    file_id: int, user: dict[str, Any] = Depends(current_user)
+) -> Response:
+    """Remove the inbox record and generated sample; leave the source file and schemas."""
+    try:
+        intake.delete(file_id, user=user)
+    except intake.IntakeError as exc:
+        raise _http(exc) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

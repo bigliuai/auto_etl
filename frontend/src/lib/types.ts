@@ -47,6 +47,11 @@ export interface InboxFile {
   status: InboxFileStatus;
   sample_path: string | null;
   fingerprint: Fingerprint | null;
+  /** How the file got identified (§3.5). 'none' = nothing claimed it. */
+  match_method: 'pattern+structure' | 'agent' | 'human' | 'none' | null;
+  /** Null for a deterministic match — a regex either matched or it did not. */
+  match_confidence: number | null;
+  input_schema_id: number | null;
 }
 
 export interface AddResult {
@@ -116,4 +121,124 @@ export interface ToastInput {
 
 export interface Toast extends ToastInput {
   id: number;
+}
+
+// ------------------------------------------------------- schemas (§3.6–§3.10)
+
+export type SchemaStatus = 'draft' | 'committed' | 'archived';
+export type FileFormat = 'csv' | 'parquet' | 'fixed';
+export type Confidence = 'high' | 'med' | 'low';
+
+export interface MasterField {
+  id: number;
+  ord: number;
+  name: string;
+  description: string | null;
+  dtype: string;
+  regex: string | null;
+  required: boolean;
+  example_value: string | null;
+}
+
+export interface MasterSchema {
+  id: number;
+  name: string;
+  description: string | null;
+  status: SchemaStatus;
+  created_at: string;
+  committed_at: string | null;
+  fields: MasterField[];
+  /** Input schemas targeting this master. Non-zero ⇒ genuinely frozen: the
+   *  revert-to-draft path is refused while anything maps into this shape. */
+  dependent_input_schemas: number;
+}
+
+export interface InputField {
+  id: number;
+  ord: number;
+  name: string;
+  dtype_guess: string;
+  width: number | null;
+  sample_values: string[];
+  confidence: Confidence | null;
+}
+
+export interface InputFieldInput {
+  id: number;
+  name: string;
+  dtype_guess: string;
+  width: number | null;
+}
+
+/** One row of the Studio grid. `id` is null while no mapping row exists yet. */
+export interface Mapping {
+  id: number | null;
+  master_field_id: number;
+  master_field_name: string;
+  required: boolean;
+  expression_sql: string | null;
+  confidence: Confidence | null;
+  source: 'agent' | 'user';
+  syntax_ok: boolean | null;
+  last_edited_at: string | null;
+}
+
+export interface InputSchema {
+  id: number;
+  system_name: string | null;
+  master_schema_name: string | null;
+  vendor: string;
+  /** Empty on a draft that has not been assigned an output master yet. */
+  master_schema_id: number | null;
+  version: number;
+  status: SchemaStatus;
+  file_format: FileFormat;
+  delimiter: string | null;
+  quote_char: string | null;
+  has_header: boolean;
+  skip_rows: number;
+  encoding: string;
+  row_width: number | null;
+  ncols: number | null;
+  structure_fingerprint: string | null;
+  filename_pattern: string | null;
+  precondition_sql: string | null;
+  autonomy_override: string | null;
+  source_file_id: number | null;
+  created_at: string;
+  committed_at: string | null;
+  fields: InputField[];
+  mappings: Mapping[];
+}
+
+/** Why commit is refused (§3.10). `[]` means the button is live. */
+export interface BlockingField {
+  master_field_id: number;
+  name: string;
+  reason: string;
+}
+
+export interface GateResult {
+  can_commit: boolean;
+  blocking: BlockingField[];
+}
+
+export interface CheckResult {
+  ok: boolean;
+  error: string | null;
+  /** Row-1 evaluation, when the schema has a sample file to run against. */
+  preview: string | null;
+}
+
+/** A master field on the way in. `id` identifies an existing field so the server can
+ *  edit it in place — mappings point at these ids, so replacing them would orphan
+ *  every expression. Absent ⇒ a new field. `ord` is the list position (§3.7). */
+export interface MasterFieldInput {
+  id?: number | null;
+  name: string;
+  description?: string | null;
+  dtype: string;
+  regex?: string | null;
+  required: boolean;
+  example_value?: string | null;
 }

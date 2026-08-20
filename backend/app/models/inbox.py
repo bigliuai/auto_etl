@@ -37,6 +37,9 @@ class InboxFileOut(BaseModel):
     status: str
     sample_path: str | None = None
     fingerprint: FingerprintOut | None = None
+    match_method: str | None = None
+    match_confidence: float | None = None      # NULL for a deterministic match (§3.5)
+    input_schema_id: int | None = None
 
     @classmethod
     def from_row(cls, row: dict[str, Any]) -> "InboxFileOut":
@@ -51,6 +54,9 @@ class InboxFileOut(BaseModel):
             status=row["status"],
             sample_path=row.get("sample_path"),
             fingerprint=FingerprintOut(**json.loads(raw)) if raw else None,
+            match_method=row.get("match_method"),
+            match_confidence=row.get("match_confidence"),
+            input_schema_id=row.get("input_schema_id"),
         )
 
 

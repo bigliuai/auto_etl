@@ -2,12 +2,14 @@
 
 from fastapi import APIRouter
 
-from .routes import auth, feed, inbox
+from .routes import auth, feed, inbox, schemas
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(auth.router)
 api_router.include_router(inbox.router)
 api_router.include_router(inbox.fs_router)
 api_router.include_router(feed.router)
+api_router.include_router(schemas.router)
+api_router.include_router(schemas.mappings_router)
 
 __all__ = ["api_router"]

@@ -1,14 +1,16 @@
 """Add a file, or every file in a folder, by path — no copies (§4).
 
 Per file: sha256 (UNIQUE ux_inbox_hash makes a re-add a no-op), fingerprint the first
-KB, then the two-factor match: filename_pattern AND structure_fingerprint must both
-agree. Exactly one match => create a job; zero or ambiguous => triage/draft agent.
+KB, then the three-factor match: filename_pattern, structure_fingerprint, and
+file_format must all agree (§3.8). Exactly one match => create a job; zero or ambiguous
+=> triage/draft agent.
 
 One file, one job, always. A folder of N files is N independent jobs, so one bad file
 cannot take the rest down with it.
 
-Matching and job creation arrive with the schema slice — input_schemas does not exist
-yet, so today a file stops at `fingerprinted`. Everything before that point is here.
+Job creation arrives with the ETL slice — `jobs` does not exist yet, so a matched file
+stops at `matched` and an unmatched one stops at `fingerprinted` with
+`match_method='none'`, waiting for the draft agent rather than pretending to run.
 
 Every path from the outside world goes through `resolve()` first. The ETL engine runs
 in-process, outside the OpenShell sandbox (§5), so INGEST_ROOTS is the only thing
@@ -27,7 +29,7 @@ from typing import Any, Iterator
 from ..core import config
 from ..db import connection
 from ..models.enums import EventActor, EventObjectType, EventVerb, InboxFileStatus
-from . import event_service, fingerprint
+from . import event_service, fingerprint, schema_service
 
 HASH_CHUNK = 1024 * 1024
 
@@ -41,6 +43,10 @@ class PathNotAllowed(IntakeError):
 
 
 class PathNotFound(IntakeError):
+    pass
+
+
+class InboxFileNotFound(IntakeError):
     pass
 
 
@@ -248,6 +254,11 @@ def _add_one(path: Path, user: dict[str, Any] | None) -> tuple[str, dict[str, An
                 file_id,
             ),
         )
+        # The match runs inside the same transaction as the insert: a file that is
+        # `fingerprinted` in one connection and `matched` in another never exists.
+        schema, candidates = schema_service.find_match(conn, path.name, fp)
+        schema_service.record_match(conn, file_id, schema, candidates)
+
         event_service.record(
             conn,
             actor=EventActor.USER if user else EventActor.SYSTEM,
@@ -258,6 +269,34 @@ def _add_one(path: Path, user: dict[str, Any] | None) -> tuple[str, dict[str, An
             summary=f"{_who(user)} added {path.name} — {_describe(fp)}",
             detail={"path": str(path), "fingerprint": fp},
         )
+        if schema is not None:
+            # Its own event, not a clause in the one above: §2.1 renders a match as a
+            # card of its own, and §3.14 keeps a `matched` verb for exactly this.
+            event_service.record(
+                conn,
+                actor=EventActor.SYSTEM,
+                verb=EventVerb.MATCHED,
+                object_type=EventObjectType.FILE,
+                object_id=file_id,
+                summary=f"{path.name} matched {schema['system_name']}",
+                detail={"input_schema_id": schema["id"],
+                        "match_method": "pattern+structure"},
+            )
+        elif len(candidates) > 1:
+            # Ambiguity is a finding, not silence. Two committed schemas claiming one
+            # file is a schema-design problem someone has to see.
+            event_service.record(
+                conn,
+                actor=EventActor.SYSTEM,
+                verb=EventVerb.CREATED,
+                object_type=EventObjectType.FILE,
+                object_id=file_id,
+                summary=(
+                    f"{path.name} matched {len(candidates)} schemas — needs triage"
+                ),
+                detail={"candidates": [c["system_name"] for c in candidates]},
+            )
+
         row = dict(conn.execute("SELECT * FROM inbox_files WHERE id = ?", (file_id,)).fetchone())
 
     return "added", row
@@ -315,3 +354,44 @@ def add(raw_path: str, recursive: bool = False, user: dict[str, Any] | None = No
         "duplicates": duplicates,
         "rejected": rejected,
     }
+
+
+def delete(file_id: int, user: dict[str, Any] | None = None) -> None:
+    """Forget one inbox file without touching its original path or any schema.
+
+    `source_file_id` is ON DELETE SET NULL, so an input schema drafted from the file
+    remains a valid definition. The generated sample is app state, though, and is safe
+    to remove once nothing in the inbox points at it.
+    """
+    sample_path: Path | None = None
+    with connection.transaction() as conn:
+        row = conn.execute("SELECT * FROM inbox_files WHERE id = ?", (file_id,)).fetchone()
+        if row is None:
+            raise InboxFileNotFound(f"inbox file {file_id} does not exist")
+        row = dict(row)
+
+        if row["sample_path"]:
+            candidate = Path(row["sample_path"]).resolve()
+            samples_dir = Path(config.SAMPLES_DIR).resolve()
+            if candidate.is_relative_to(samples_dir):
+                sample_path = candidate
+
+        conn.execute("DELETE FROM inbox_files WHERE id = ?", (file_id,))
+        event_service.record(
+            conn,
+            actor=EventActor.USER if user else EventActor.SYSTEM,
+            actor_user_id=user["id"] if user else None,
+            verb=EventVerb.DELETED,
+            object_type=EventObjectType.FILE,
+            object_id=file_id,
+            summary=f"{_who(user)} removed {row['original_filename']} from the inbox",
+            detail={"original_path": row["path"]},
+        )
+
+    if sample_path:
+        try:
+            sample_path.unlink(missing_ok=True)
+        except OSError:
+            # The database delete is the important operation. A stale generated sample
+            # is harmless and reset-data will clean it up later.
+            pass

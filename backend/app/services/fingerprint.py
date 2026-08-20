@@ -211,6 +211,20 @@ def structure_fingerprint(fp: dict[str, Any]) -> str | None:
     return None
 
 
+def file_format(fp: dict[str, Any]) -> str:
+    """The §3.8 `file_format` this file is, derived rather than stored twice — same
+    reasoning as `structure_fingerprint`.
+
+    Since the three-factor match compares this against a committed schema's declared
+    format, `csv` has to mean what §3.8 says it means: *any* delimited text. A .psv and
+    a .txt are both csv here; only the binary and the un-delimited cases differ."""
+    if fp.get("ext") == "parquet":
+        return "parquet"
+    if fp.get("row_width"):
+        return "fixed"
+    return "csv"
+
+
 def write_sample(file_id: int, path: Path, fp: dict[str, Any]) -> Path:
     """Write the first ~100 lines into data/samples — the *only* input path §5's
     OpenShell policy grants the agent. Source files may live anywhere on the box; this
