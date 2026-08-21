@@ -49,6 +49,10 @@ class InboxFileOut(BaseModel):
     #: offer only schemas that read this shape — since the hash now covers the read
     #: layout too, equality here implies the format agrees as well.
     structure_fingerprint: str | None = None
+    #: 'pipe-delimited, 42 cols' — the one sentence every surface uses to say what this
+    #: file is. Composed server-side by `fingerprint.describe`, which also writes the
+    #: feed card's, so a file cannot describe itself two ways on two screens.
+    format_summary: str | None = None
 
     @classmethod
     def from_row(cls, row: dict[str, Any]) -> "InboxFileOut":
@@ -68,6 +72,7 @@ class InboxFileOut(BaseModel):
             input_schema_id=row.get("input_schema_id"),
             suggested_filename_pattern=row.get("suggested_filename_pattern"),
             structure_fingerprint=row.get("structure_fingerprint"),
+            format_summary=row.get("format_summary"),
         )
 
 

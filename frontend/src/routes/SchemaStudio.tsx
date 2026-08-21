@@ -49,13 +49,17 @@ function sourceFieldInputs(fields: InputField[]): InputFieldInput[] {
   return fields.map(({ id, name, dtype_guess, width }) => ({ id, name, dtype_guess, width }));
 }
 
-function generatedSchemaName(schema: InputSchema, values: MetadataDraft, masters: MasterSchema[]): string {
-  if (values.master_schema_id === null) return 'Generated after an output master is selected';
-  const master = (masters.find((item) => item.id === values.master_schema_id)?.name ?? schema.master_schema_name ?? 'master').replace(/_master$/, '');
-  const size = values.file_format === 'fixed' ? values.row_width ?? 0 : values.ncols ?? 0;
-  // projected_version, not version: a draft stores 1 until commit runs the versioning
-  // rule, and previewing the stored value promises a name the commit then overwrites.
-  return `${values.vendor}_${master}_${size}_v${schema.projected_version}`;
+/** What the schema is called, as the server would name it.
+ *
+ *  Read, never rebuilt. This page used to compose the name itself from vendor, master
+ *  and column count — and had no copy of the shape token the server appends for a
+ *  non-comma feed, so a pipe extract previewed `acme_claims_4_v1` and committed as
+ *  `acme_claims_4_pipe_v1`. There is one composer now and it lives on the server; the
+ *  cost is that the preview follows a save rather than a keystroke, which is said out
+ *  loud rather than papered over with a name that might be wrong. */
+function schemaNamePreview(schema: InputSchema, dirty: boolean): string {
+  if (schema.projected_system_name === null) return 'Generated after an output master is selected';
+  return dirty ? `${schema.projected_system_name} — updates when you save` : schema.projected_system_name;
 }
 
 /** The naming rules a schema claims files by (§3.8). A list, not a field, because one
@@ -541,7 +545,7 @@ function InputStudio({ schemaId, editing }: { schemaId: number; editing: boolean
               schema={schema}
               values={metadata}
               editing={editing}
-              schemaName={generatedSchemaName(schema, metadata, masters)}
+              schemaName={schemaNamePreview(schema, metadataDirty)}
               masters={masters}
               onChange={(patch) => setMetadata((current) => current ? { ...current, ...patch } : current)}
             />

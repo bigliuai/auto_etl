@@ -20,15 +20,6 @@ import { inbox, schemas as schemaApi } from '../lib/api';
 import { useStore } from '../store';
 import type { ApiError, InboxFile, InputSchema } from '../lib/types';
 
-function describeFile(file: InboxFile): string {
-  const fp = file.fingerprint;
-  if (!fp) return 'Unreadable';
-  if (fp.ext === 'parquet') return `Parquet · ${fp.ncols ?? 0} columns`;
-  if (fp.row_width) return `Fixed width · ${fp.row_width} characters`;
-  const delimiters: Record<string, string> = { ',': 'Comma delimited', '\t': 'Tab delimited', '|': 'Pipe delimited', ';': 'Semicolon delimited' };
-  return `${delimiters[fp.delimiter ?? ''] ?? 'Delimited'} · ${fp.ncols ?? 0} columns`;
-}
-
 export default function Inbox() {
   const loadFeed = useStore((s) => s.loadFeed);
   const pushToast = useStore((s) => s.pushToast);
@@ -117,7 +108,7 @@ export default function Inbox() {
                 <li key={file.id} className="row">
                   <div className="row-main">
                     <span className="row-title">{file.original_filename}</span>
-                    <span className="row-sub">{describeFile(file)}</span>
+                    <span className="row-sub">{file.format_summary ?? 'unreadable'}</span>
                   </div>
                   <StatusPill status={file.status} />
                   {file.input_schema_id ? (

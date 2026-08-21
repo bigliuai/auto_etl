@@ -266,7 +266,7 @@ def _add_one(path: Path, user: dict[str, Any] | None) -> tuple[str, dict[str, An
             verb=EventVerb.CREATED,
             object_type=EventObjectType.FILE,
             object_id=file_id,
-            summary=f"{_who(user)} added {path.name} — {_describe(fp)}",
+            summary=f"{_who(user)} added {path.name} — {fingerprint.describe(fp)}",
             detail={"path": str(path), "fingerprint": fp},
         )
         if schema is not None:
@@ -306,19 +306,6 @@ def _who(user: dict[str, Any] | None) -> str:
     if not user:
         return "system"
     return user.get("display_name") or user["email"].split("@", 1)[0]
-
-
-def _describe(fp: dict[str, Any]) -> str:
-    """The half-sentence the feed card shows: 'pipe-delimited, 42 cols' (§2.1)."""
-    if fp["ext"] == "parquet":
-        return f"parquet, {fp['ncols']} cols"
-    if fp["row_width"]:
-        return f"fixed-width, {fp['row_width']} chars/row"
-    names = {"\t": "tab", "|": "pipe", ",": "comma", ";": "semicolon"}
-    if fp["delimiter"]:
-        cols = f", {fp['ncols']} cols" if fp["ncols"] else ""
-        return f"{names.get(fp['delimiter'], 'delimited')}-delimited{cols}"
-    return "single column"
 
 
 def add(raw_path: str, recursive: bool = False, user: dict[str, Any] | None = None) -> dict[str, Any]:

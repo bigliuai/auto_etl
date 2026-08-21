@@ -263,6 +263,11 @@ class InputSchemaOut(BaseModel):
     #: owns its number; for a draft it is the answer the versioning rule would give
     #: today, so the Studio's name preview matches the name commit assigns.
     projected_version: int = 1
+    #: The whole name commit would assign, composed server-side by the same function
+    #: commit uses. Null until an output master is chosen, because the lineage is
+    #: incomplete without one. The Studio renders this rather than rebuilding the rule:
+    #: its own copy omitted the shape token and disagreed on every non-comma feed.
+    projected_system_name: str | None = None
     status: SchemaStatus
     file_format: FileFormat
     delimiter: str | None = None
@@ -301,6 +306,7 @@ class InputSchemaOut(BaseModel):
             # The list view builds rows straight from SQL and has no projection on
             # them; there, the stored version is the honest answer.
             projected_version=row.get("projected_version") or row["version"],
+            projected_system_name=row.get("projected_system_name"),
             status=SchemaStatus(row["status"]),
             file_format=FileFormat(row["file_format"]),
             delimiter=row["delimiter"],

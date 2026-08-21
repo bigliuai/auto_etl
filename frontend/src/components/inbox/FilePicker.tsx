@@ -8,25 +8,8 @@
 import { useState } from 'react';
 import { inbox } from '../../lib/api';
 import { useStore } from '../../store';
-import type { AddResult, ApiError, Fingerprint, ToastInput } from '../../lib/types';
+import type { AddResult, ApiError, ToastInput } from '../../lib/types';
 import { PickerDialog, type Picked } from './PickerDialog';
-
-const DELIMITER_NAMES: Record<string, string> = {
-  '\t': 'tab',
-  '|': 'pipe',
-  ',': 'comma',
-  ';': 'semicolon',
-};
-
-/** "comma-delimited, 4 cols" — the same half-sentence §2.1 puts on a feed card. */
-function describe(fp: Fingerprint | null): string | null {
-  if (!fp) return null;
-  if (fp.ext === 'parquet') return `parquet, ${fp.ncols} cols`;
-  if (fp.row_width) return `fixed-width, ${fp.row_width} chars/row`;
-  if (!fp.delimiter) return 'single column';
-  const name = DELIMITER_NAMES[fp.delimiter] ?? 'delimited';
-  return `${name}-delimited${fp.ncols ? `, ${fp.ncols} cols` : ''}${fp.encoding === 'latin-1' ? ' · latin-1' : ''}`;
-}
 
 function basename(path: string): string {
   return path.split('/').filter(Boolean).pop() ?? path;
@@ -43,11 +26,10 @@ export function toastFor(result: AddResult, isDir: boolean): ToastInput {
   if (!isDir) {
     const file = added[0];
     if (file) {
-      const detail = describe(file.fingerprint);
       return {
         tone: 'success',
         title: `Added ${file.original_filename}`,
-        lines: detail ? [detail] : undefined,
+        lines: file.format_summary ? [file.format_summary] : undefined,
       };
     }
     if (duplicates.length) {

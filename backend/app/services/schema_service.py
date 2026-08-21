@@ -1220,6 +1220,16 @@ def _input_row(conn: sqlite3.Connection, schema_id: int) -> dict[str, Any]:
         if row["master_schema_id"] is not None
         else None
     )
+    # The name commit will assign, composed by the same function commit calls. The
+    # Studio used to build its own preview from vendor/master/size and reached a
+    # different answer, because it had no copy of the shape token: a pipe feed
+    # previewed as `acme_claims_4_v1` and committed as `acme_claims_4_pipe_v1`. There
+    # is one composer now, and it is this one.
+    row["projected_system_name"] = (
+        _system_name(row, row["master_schema_name"], row["projected_version"])
+        if row["master_schema_id"] is not None
+        else None
+    )
     row["fields"] = _input_fields(conn, schema_id)
     row["mappings"] = [] if row["master_schema_id"] is None else [
         dict(r)

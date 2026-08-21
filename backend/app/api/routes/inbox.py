@@ -120,12 +120,14 @@ def _out(row: dict[str, Any]) -> InboxFileOut:
     can be re-fingerprinted at any time.
     """
     raw = row.get("fingerprint_json")
+    fp = json.loads(raw) if raw else None
     row["suggested_filename_pattern"] = schema_service.suggest_filename_pattern(
         row["original_filename"]
     )
     row["structure_fingerprint"] = (
-        fingerprint.structure_fingerprint(json.loads(raw)) if raw else None
+        fingerprint.structure_fingerprint(fp) if fp else None
     )
+    row["format_summary"] = fingerprint.describe(fp) if fp else None
     return InboxFileOut.from_row(row)
 
 

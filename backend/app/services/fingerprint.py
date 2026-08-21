@@ -223,6 +223,37 @@ def structure_fingerprint(fp: dict[str, Any]) -> str | None:
     return None
 
 
+#: How a separator is said out loud. Used only for the human-readable summary below —
+#: the matcher compares raw delimiters, never these words.
+_DELIMITER_NAMES = {"\t": "tab", "|": "pipe", ",": "comma", ";": "semicolon"}
+
+
+def describe(fp: dict[str, Any]) -> str:
+    """The half-sentence a feed card, an inbox row and the picker toast all show:
+    'pipe-delimited, 42 cols' (§2.1).
+
+    One composer, because there were four — one here and three in the SPA — and they
+    had already drifted: the same file read as 'fixed-width, 318 chars/row' in two
+    places and 'Fixed width · 318 characters' in a third, and only one of them
+    mentioned a latin-1 fallback. It is derived rather than stored for the same reason
+    `structure_fingerprint` is: it is a pure function of the fingerprint, and storing
+    it would be a second thing to keep in step with a re-sniff.
+    """
+    if fp.get("ext") == "parquet":
+        return f"parquet, {fp.get('ncols')} cols"
+    if fp.get("row_width"):
+        return f"fixed-width, {fp['row_width']} chars/row"
+    if not fp.get("delimiter"):
+        return "single column"
+
+    name = _DELIMITER_NAMES.get(fp["delimiter"], "delimited")
+    cols = f", {fp['ncols']} cols" if fp.get("ncols") else ""
+    # Worth saying: a latin-1 file is the one that will surface an encoding error three
+    # steps later, and this is the only place anyone sees the sniffed encoding.
+    encoding = " · latin-1" if fp.get("encoding") == "latin-1" else ""
+    return f"{name}-delimited{cols}{encoding}"
+
+
 def file_format(fp: dict[str, Any]) -> str:
     """The §3.8 `file_format` this file is, derived rather than stored twice — same
     reasoning as `structure_fingerprint`.

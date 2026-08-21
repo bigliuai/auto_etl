@@ -263,3 +263,29 @@ def test_the_sample_of_a_parquet_is_readable_csv(tmp_path: Path, data_dir: Path)
     lines = out.read_text().splitlines()
     assert lines[0] == "claim_id,status_cd"
     assert len(lines) == 3
+
+
+def test_one_composer_describes_a_file_everywhere(tmp_path: Path) -> None:
+    """`describe` is what the feed card, the inbox row and the picker toast all print.
+
+    It was written four times — once here and three times in the SPA — and the copies
+    had drifted: the same fixed-width file read as 'chars/row' on two screens and
+    'characters' on a third. The wording lives in one function now, so there is nowhere
+    for a second one to disagree from.
+    """
+    pipes = tmp_path / "acme.psv"
+    pipes.write_text("claim_id|member_id|dob\nC1|M1|1978-11-30\n")
+    assert fingerprint.describe(fingerprint.sniff(pipes)) == "pipe-delimited, 3 cols"
+
+    fixed = tmp_path / "legacy.dat"
+    fixed.write_text("".join(f"{'x' * 40}\n" for _ in range(4)))
+    assert fingerprint.describe(fingerprint.sniff(fixed)) == "fixed-width, 40 chars/row"
+
+
+def test_a_latin_1_file_says_so(tmp_path: Path) -> None:
+    """The sniffed encoding is only ever visible here, and a latin-1 extract is the one
+    that surfaces an encoding error three steps into a run."""
+    p = tmp_path / "legacy.csv"
+    p.write_bytes("name,city\nJos\xe9,M\xe1laga\n".encode("latin-1"))
+
+    assert fingerprint.describe(fingerprint.sniff(p)) == "comma-delimited, 2 cols · latin-1"

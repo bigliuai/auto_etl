@@ -514,6 +514,37 @@ def test_a_first_of_its_lineage_previews_v1(
     )["projected_version"] == 1
 
 
+def test_the_previewed_name_is_the_name_commit_assigns(
+    sandbox: Path, added_file: dict, committed_master: dict, user: dict
+) -> None:
+    """`projected_system_name` and `system_name` come off the same composer.
+
+    The Studio used to build the preview itself, from vendor, master and column count —
+    and had no copy of the shape token, so every non-comma feed previewed a name commit
+    then overwrote. A pipe extract is the case that catches it: comma and fixed-width
+    both carry an empty token and agree by accident.
+    """
+    from app.services import intake
+
+    piped = sandbox / "acme_claims_0819.txt"
+    piped.write_text("claim_id|member_id|dob|paid_amt\nC004|M103|1978-11-30|340.75\n")
+    file2 = intake.add(str(piped), user=user)["added"][0]
+
+    draft = _map_required(_draft(file2, committed_master, user), user)
+    previewed = draft["projected_system_name"]
+
+    assert previewed == "acme_claims_4_pipe_v1"
+    assert schema_service.commit_input(draft["id"], user=user)["system_name"] == previewed
+
+
+def test_a_draft_with_no_output_master_previews_no_name(
+    added_file: dict, user: dict
+) -> None:
+    """The lineage is incomplete without a master, so there is no name to promise."""
+    draft = schema_service.create_input_from_file(added_file["id"], "acme", None, user=user)
+    assert draft["projected_system_name"] is None
+
+
 def test_a_changed_delimiter_starts_its_own_lineage(
     sandbox: Path, added_file: dict, committed_master: dict, user: dict
 ) -> None:

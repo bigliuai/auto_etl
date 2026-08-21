@@ -17,17 +17,6 @@ import { inbox, schemas as api } from '../lib/api';
 import { useStore } from '../store';
 import type { ApiError, InboxFile, InputSchema, MasterSchema } from '../lib/types';
 
-/** "comma-delimited, 4 cols" — the same half-sentence §2.1 puts on a feed card. */
-function describe(file: InboxFile): string {
-  const fp = file.fingerprint;
-  if (!fp) return 'unreadable';
-  if (fp.ext === 'parquet') return `parquet, ${fp.ncols} cols`;
-  if (fp.row_width) return `fixed-width, ${fp.row_width} chars/row`;
-  if (!fp.delimiter) return 'single column';
-  const names: Record<string, string> = { '\t': 'tab', '|': 'pipe', ',': 'comma', ';': 'semicolon' };
-  return `${names[fp.delimiter] ?? 'delimited'}-delimited, ${fp.ncols} cols`;
-}
-
 function DraftForm({
   file,
   masters,
@@ -213,7 +202,7 @@ export default function Schemas() {
                 <li key={file.id} id={`draft-${file.id}`} className="row">
                   <div className="row-main">
                     <span className="row-title">{file.original_filename}</span>
-                    <span className="row-sub">{describe(file)}</span>
+                    <span className="row-sub">{file.format_summary ?? 'unreadable'}</span>
                   </div>
                   {/* The same two ways out the Ingest list offers, in the same order:
                       an existing schema already reads this shape, or nothing does. */}

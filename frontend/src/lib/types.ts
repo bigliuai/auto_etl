@@ -58,6 +58,10 @@ export interface InboxFile {
   /** The matcher's structural factor. Equal values mean a schema can read this file —
    *  the hash covers the delimiter and format, not just the column names. */
   structure_fingerprint: string | null;
+  /** "pipe-delimited, 42 cols" — what this file is, in one phrase. Composed by the
+   *  server's `fingerprint.describe`, which also writes the feed card's, so a file
+   *  cannot describe itself one way here and another way in the activity feed. */
+  format_summary: string | null;
 }
 
 export interface AddResult {
@@ -200,6 +204,11 @@ export interface InputSchema {
   /** What `version` becomes at commit. A draft carries the stored DEFAULT 1 until then,
    *  so the name preview reads this instead and shows the name commit will assign. */
   projected_version: number;
+  /** The whole name commit would assign, composed by the server from the same function
+   *  commit calls. Null until an output master is chosen. Read it rather than rebuilding
+   *  it here: the local copy omitted the delimiter token and was wrong for every feed
+   *  that was not comma-delimited. */
+  projected_system_name: string | null;
   status: SchemaStatus;
   file_format: FileFormat;
   delimiter: string | null;
