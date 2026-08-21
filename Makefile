@@ -9,7 +9,7 @@ SEED    ?= 0
 PIP     := .venv/bin/pip
 
 .DEFAULT_GOAL := help
-.PHONY: help setup check dev demo reset reset-data test vendor build-frontend
+.PHONY: help setup check dev demo erd reset reset-data test vendor build-frontend
 
 help:  ## Show this help
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -30,6 +30,9 @@ demo:  ## End-to-end smoke test: demo file -> parquet, asserts the output
 
 test:  ## Unit tests (agent bridge stubbed, no Docker needed)
 	AUTOETL_AGENT_MODE=stub .venv/bin/pytest backend/tests -q
+
+erd:  ## Regenerate docs/erd.md — the ER diagram, read out of schema.sql
+	$(PY) scripts/erd.py
 
 reset:  ## Wipe ALL runtime state incl. accounts, and re-seed. Safe to run mid-demo.
 	rm -rf data/app.db data/app.db-wal data/app.db-shm
