@@ -8,6 +8,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ActivityFeed } from '../components/inbox/ActivityFeed';
+import { ConfirmInline } from '../components/common/ConfirmInline';
+import { Icon } from '../components/common/Icon';
+import { EmptyState } from '../components/common/EmptyState';
+import { RowSkeleton } from '../components/common/Skeleton';
 import { AttachForm } from '../components/inbox/AttachForm';
 import { FilePicker } from '../components/inbox/FilePicker';
 import { AppShell, PageHead, STAGES } from '../components/common/AppShell';
@@ -30,19 +34,26 @@ export default function Inbox() {
   const pushToast = useStore((s) => s.pushToast);
   const navigate = useNavigate();
   const [files, setFiles] = useState<InboxFile[]>([]);
+  const [loading, setLoading] = useState(true);
   const [inputs, setInputs] = useState<InputSchema[]>([]);
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
   const [attaching, setAttaching] = useState<number | null>(null);
 
   const refresh = useCallback(async () => {
-    await Promise.all([
-      loadFeed(),
-      inbox.files(200).then(setFiles),
-      // Only needed by the attach dialog, but fetched with the list so opening it does
-      // not stall on a request.
-      schemaApi.inputs().then(setInputs).catch(() => setInputs([])),
-    ]);
+    try {
+      await Promise.all([
+        loadFeed(),
+        inbox.files(200).then(setFiles),
+        // Only needed by the attach dialog, but fetched with the list so opening it
+        // does not stall on a request.
+        schemaApi.inputs().then(setInputs).catch(() => setInputs([])),
+      ]);
+    } finally {
+      // In `finally` so a failed fetch stops the skeleton too. A list that spins
+      // forever is a worse answer than an empty one.
+      setLoading(false);
+    }
   }, [loadFeed]);
 
   useEffect(() => {
@@ -70,14 +81,16 @@ export default function Inbox() {
     <AppShell>
       <main className="page inbox">
         <PageHead title="Ingest" blurb={STAGES[0].blurb}>
+          {/* An unknown count renders as an em dash rather than 0 — "Files: 0" for the
+              half-second before the fetch lands is a statement, and a false one. */}
           <span className="stat-chip">
-            Files: <strong>{files.length}</strong>
+            Files: <strong>{loading ? '—' : files.length}</strong>
           </span>
           <span className="stat-chip">
-            Matched: <strong>{matched}</strong>
+            Matched: <strong>{loading ? '—' : matched}</strong>
           </span>
           {/* A count that is also the way to act on it — the queue lives on Schemas. */}
-          {unclaimed > 0 && (
+          {!loading && unclaimed > 0 && (
             <button className="stat-chip is-action" onClick={() => navigate('/schemas')}>
               Need a schema: <strong>{unclaimed}</strong> →
             </button>
@@ -89,10 +102,15 @@ export default function Inbox() {
         <section className="panel">
           <div className="panel-head">
             <h2>Inbox files</h2>
-            <span className="panel-note">{files.length} total</span>
+            <span className="panel-note">{loading ? '…' : `${files.length} total`}</span>
           </div>
-          {files.length === 0 ? (
-            <p className="empty">No files ingested yet.</p>
+          {loading ? (
+            <RowSkeleton rows={3} label="Loading inbox files" />
+          ) : files.length === 0 ? (
+            <EmptyState glyph="📄" title="Nothing ingested yet">
+              Use <strong>Choose file or folder</strong> above to point AutoETL at a path
+              on this machine. Nothing is uploaded and nothing is copied.
+            </EmptyState>
           ) : (
             <ul className="row-list">
               {files.map((file) => (
@@ -137,15 +155,13 @@ export default function Inbox() {
                     />
                   )}
                   {confirmDelete === file.id ? (
-                    <span className="row-actions is-confirming">
-                      <span className="confirm-label">Remove?</span>
-                      <button className="icon-btn is-danger" disabled={deleting === file.id} onClick={() => void removeFile(file)}>
-                        Yes
-                      </button>
-                      <button className="icon-btn" disabled={deleting === file.id} onClick={() => setConfirmDelete(null)}>
-                        Cancel
-                      </button>
-                    </span>
+                    <ConfirmInline
+                      verb="Remove"
+                      subject={file.original_filename}
+                      busy={deleting === file.id}
+                      onConfirm={() => void removeFile(file)}
+                      onCancel={() => setConfirmDelete(null)}
+                    />
                   ) : (
                     <button
                       className="icon-btn is-danger"
@@ -154,7 +170,7 @@ export default function Inbox() {
                       disabled={deleting === file.id}
                       onClick={() => setConfirmDelete(file.id)}
                     >
-                      🗑
+                      <Icon name="delete" />
                     </button>
                   )}
                 </li>

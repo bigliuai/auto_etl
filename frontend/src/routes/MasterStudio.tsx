@@ -3,7 +3,7 @@
 // A master schema is the shape everything else aims at: its fields are the columns of
 // the exported parquet, the rows of every mapping grid, and the patterns VALIDATE
 // checks against (§3.7). So the page is read-only until you say otherwise — `?edit=1`,
-// which the list's ✎ links to — and then everything is editable, including on a master
+// which the list's edit control links to — and then everything is editable, including on a master
 // that input schemas already map into.
 //
 // That last part works because the server syncs fields by id rather than replacing the
@@ -17,6 +17,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppShell, PageHead } from '../components/common/AppShell';
+import { Icon } from '../components/common/Icon';
 import { StatusPill } from '../components/common/StatusPill';
 import { schemas as api } from '../lib/api';
 import { COLUMN_NAME_HINT, isLegalColumnName, toColumnName } from '../lib/columnName';
@@ -271,7 +272,7 @@ export default function MasterStudio({ masterId, editing }: { masterId: number; 
             className="link"
             onClick={() => editing ? void save() : navigate(`/schema/${masterId}?type=master&edit=1`)}
           >
-            {editing ? 'Save & done' : '✎ edit'}
+            {editing ? 'Save & done' : <><Icon name="edit" /> edit</>}
           </button>
           <button className="link" onClick={() => navigate('/schemas')}>← all schemas</button>
         </PageHead>
@@ -351,7 +352,7 @@ export default function MasterStudio({ masterId, editing }: { masterId: number; 
                         title="Remove this field — any mapping aimed at it goes too"
                         onClick={() => setFields(fields.filter((_, n) => n !== i))}
                       >
-                        🗑
+                        <Icon name="delete" />
                       </button>
                     </span>
                   )}

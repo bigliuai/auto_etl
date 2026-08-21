@@ -5,13 +5,16 @@
 // went; disabling them teaches the rule — committed is frozen, corrections go through
 // a new version (§3.8).
 //
-// Delete confirms inline instead of through window.confirm: the browser dialog says
-// nothing about *what* is being deleted, and a schema is not a thing to remove on a
-// mis-click.
+// Delete confirms inline instead of through window.confirm — see ConfirmInline for
+// why, and for the copy the Inbox list uses for the same gesture.
 
 import { useState } from 'react';
+import { ConfirmInline } from './ConfirmInline';
+import { Icon } from './Icon';
 
 interface Props {
+  /** What delete would remove, named out loud in the confirm. */
+  subject: string;
   onView: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
@@ -23,34 +26,28 @@ interface Props {
   busy?: boolean;
 }
 
-export function RowActions({ onView, onEdit, onDelete, editReason, deleteReason, busy }: Props) {
+export function RowActions({ subject, onView, onEdit, onDelete, editReason, deleteReason, busy }: Props) {
   const [confirming, setConfirming] = useState(false);
 
   if (confirming) {
     return (
-      <span className="row-actions is-confirming" onClick={(e) => e.stopPropagation()}>
-        <span className="confirm-label">Delete?</span>
-        <button
-          className="icon-btn is-danger"
-          disabled={busy}
-          onClick={() => {
-            setConfirming(false);
-            onDelete?.();
-          }}
-        >
-          Yes
-        </button>
-        <button className="icon-btn" disabled={busy} onClick={() => setConfirming(false)}>
-          Cancel
-        </button>
-      </span>
+      <ConfirmInline
+        verb="Delete"
+        subject={subject}
+        busy={busy}
+        onConfirm={() => {
+          setConfirming(false);
+          onDelete?.();
+        }}
+        onCancel={() => setConfirming(false)}
+      />
     );
   }
 
   return (
     <span className="row-actions" onClick={(e) => e.stopPropagation()}>
       <button className="icon-btn" title="View" aria-label="View" onClick={onView}>
-        👁
+        <Icon name="view" />
       </button>
       <button
         className="icon-btn"
@@ -59,7 +56,7 @@ export function RowActions({ onView, onEdit, onDelete, editReason, deleteReason,
         disabled={Boolean(editReason) || !onEdit || busy}
         onClick={() => onEdit?.()}
       >
-        ✎
+        <Icon name="edit" />
       </button>
       <button
         className="icon-btn is-danger"
@@ -68,7 +65,7 @@ export function RowActions({ onView, onEdit, onDelete, editReason, deleteReason,
         disabled={Boolean(deleteReason) || !onDelete || busy}
         onClick={() => setConfirming(true)}
       >
-        🗑
+        <Icon name="delete" />
       </button>
     </span>
   );

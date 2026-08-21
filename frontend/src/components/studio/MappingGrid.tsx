@@ -126,7 +126,7 @@ export function MappingGrid({
           {schema.status === 'archived'
             ? 'archived'
             : frozen
-              ? 'read-only — use ✎ edit to change it'
+              ? 'read-only — use edit to change it'
               : 'one expression per target field'}
         </span>
       </div>

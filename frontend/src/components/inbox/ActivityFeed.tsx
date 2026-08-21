@@ -4,6 +4,8 @@
 
 import { useMemo, useState } from 'react';
 import { useStore } from '../../store';
+import { EmptyState } from '../common/EmptyState';
+import { CardSkeleton } from '../common/Skeleton';
 import { FeedCard } from './FeedCard';
 
 export function ActivityFeed() {
@@ -31,12 +33,16 @@ export function ActivityFeed() {
         />
       </div>
 
-      {visible.length === 0 ? (
-        <p className="feed-empty">
+      {/* The first load has nothing to say yet — "Nothing yet" while the fetch is
+          still out is the one sentence guaranteed to be wrong on a busy account. */}
+      {feedLoading && feedEvents.length === 0 ? (
+        <CardSkeleton cards={3} label="Loading activity" />
+      ) : visible.length === 0 ? (
+        <EmptyState glyph={feedEvents.length === 0 ? '📄' : '🔎'} title={feedEvents.length === 0 ? 'Nothing has happened yet' : 'No cards match that filter'}>
           {feedEvents.length === 0
-            ? 'Nothing yet. Pick a file above to get started.'
-            : 'No cards match that filter.'}
-        </p>
+            ? 'Pick a file above. Everything AutoETL does to it — matching, drafting, running, exporting — is recorded here.'
+            : `Nothing in the feed mentions “${query.trim()}”.`}
+        </EmptyState>
       ) : (
         <ul className="feed-list">
           {visible.map((e) => (

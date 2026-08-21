@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AppShell, PageHead } from '../components/common/AppShell';
+import { Icon } from '../components/common/Icon';
 import { MappingGrid } from '../components/studio/MappingGrid';
 import MasterStudio from './MasterStudio';
 import { StatusPill } from '../components/common/StatusPill';
@@ -91,7 +92,7 @@ function PatternList({
             aria-label={`Remove pattern ${i + 1}`}
             onClick={() => onChange(patterns.filter((_, n) => n !== i))}
           >
-            🗑
+            <Icon name="delete" />
           </button>
         </div>
       ))}
@@ -520,7 +521,7 @@ function InputStudio({ schemaId, editing }: { schemaId: number; editing: boolean
               className="link"
               onClick={() => editing ? void finishEditing() : navigate(`/schema/${schemaId}?edit=1`)}
             >
-              {editing ? 'Save & done' : '✎ edit'}
+              {editing ? 'Save & done' : <><Icon name="edit" /> edit</>}
             </button>
           )}
           <button className="link" onClick={() => navigate('/schemas')}>← all schemas</button>

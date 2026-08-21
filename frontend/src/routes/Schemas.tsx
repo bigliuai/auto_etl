@@ -10,6 +10,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AppShell, PageHead, STAGES } from '../components/common/AppShell';
 import { AttachForm } from '../components/inbox/AttachForm';
 import { RowActions } from '../components/common/RowActions';
+import { EmptyState } from '../components/common/EmptyState';
+import { RowSkeleton } from '../components/common/Skeleton';
 import { StatusPill } from '../components/common/StatusPill';
 import { inbox, schemas as api } from '../lib/api';
 import { useStore } from '../store';
@@ -200,11 +202,11 @@ export default function Schemas() {
           </div>
 
           {loading ? (
-            <p className="empty">Loading…</p>
+            <RowSkeleton rows={2} label="Loading files waiting for a schema" />
           ) : unclaimed.length === 0 ? (
-            <p className="empty">
-              Nothing waiting. Every file added so far was claimed by a committed schema.
-            </p>
+            <EmptyState glyph="🧩" title="Nothing waiting">
+              Every file added so far was claimed by a committed schema.
+            </EmptyState>
           ) : (
             <ul className="row-list">
               {unclaimed.map((file) => (
@@ -269,8 +271,13 @@ export default function Schemas() {
               </button>
             </div>
           </div>
-          {inputs.length === 0 ? (
-            <p className="empty">None yet. Draft one from a file above.</p>
+          {loading ? (
+            <RowSkeleton rows={3} label="Loading input schemas" />
+          ) : inputs.length === 0 ? (
+            <EmptyState glyph="🧩" title="No input schemas yet">
+              An input schema is how one vendor's file is read. Draft one from a file
+              waiting above, or use <strong>+</strong> to start from scratch.
+            </EmptyState>
           ) : (
             <ul className="row-list">
               {inputs.map((schema) => (
@@ -294,6 +301,7 @@ export default function Schemas() {
                   <StatusPill status={schema.status} />
                   <RowActions
                     busy={busy === schema.id}
+                    subject={schema.system_name ?? `${schema.vendor} draft`}
                     editReason={inputEditReason(schema.status)}
                     deleteReason={inputDeleteReason(schema.status)}
                     onView={() => navigate(`/schema/${schema.id}`)}
@@ -324,8 +332,13 @@ export default function Schemas() {
               </button>
             </div>
           </div>
-          {masters.length === 0 ? (
-            <p className="empty">No master schemas yet. Use + to create one.</p>
+          {loading ? (
+            <RowSkeleton rows={2} label="Loading master schemas" />
+          ) : masters.length === 0 ? (
+            <EmptyState glyph="🗂" title="No master schemas yet">
+              A master schema is the target format every input maps into. Use{' '}
+              <strong>+</strong> above to describe your first one.
+            </EmptyState>
           ) : (
             <ul className="row-list">
               {masters.map((master) => (
@@ -345,6 +358,7 @@ export default function Schemas() {
                   <StatusPill status={master.status} />
                   <RowActions
                     busy={busy === master.id}
+                    subject={master.name}
                     /* Descriptions are agent context, not contract — always editable.
                        Only the structural half of the editor locks (§3.7). */
                     deleteReason={masterUndeletable(master)}
