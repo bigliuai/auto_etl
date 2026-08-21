@@ -13,8 +13,7 @@ def main() -> None:
     config.ensure_dirs()
     path = connection.init_db()
 
-    conn = connection.connect()
-    try:
+    with connection.read() as conn:
         tables = [
             r["name"]
             for r in conn.execute(
@@ -22,8 +21,6 @@ def main() -> None:
                 "AND name NOT LIKE 'sqlite_%' ORDER BY name"
             )
         ]
-    finally:
-        conn.close()
 
     print(f"✔ {path}")
     print(f"  tables: {', '.join(tables)}")

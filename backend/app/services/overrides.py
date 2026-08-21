@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..core import clock
 from ..db import connection
 from ..etl import duckdb_util
 from ..models.enums import JobEventKind, JobStatus, Source, Step
@@ -68,7 +69,7 @@ def apply_mapping_fix(
             "VALUES (?, 'mapping', ?, ?, ?, ?) "
             "ON CONFLICT(job_id, target_type, target_id) DO UPDATE SET "
             "value = excluded.value, source = excluded.source, created_at = excluded.created_at",
-            (job_id, target_id, expression, Source.USER.value, job_service._iso_now()),
+            (job_id, target_id, expression, Source.USER.value, clock.iso_now()),
         )
         job_service.record_event(
             conn,

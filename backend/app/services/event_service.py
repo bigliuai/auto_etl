@@ -15,25 +15,38 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime, timezone
 from typing import Any
 
+from ..core import clock
 from ..db import connection
 from ..models.enums import EventActor, EventObjectType, EventVerb
 
 
-def _iso_now() -> str:
-    """ISO-8601 UTC with a Z suffix — §3.0's timestamp convention."""
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+def actor_name(user: dict[str, Any] | None) -> str:
+    """How a person is named in a summary sentence: their display name, or the local
+    part of their email, or "system" when nobody was signed in.
+
+    Lives here rather than in each service because it is a property of how an event
+    reads, not of schemas or of intake — and it had been written out twice, with a
+    third spelling inlined in `job_service`.
+    """
+    if not user:
+        return "system"
+    return user.get("display_name") or user["email"].split("@", 1)[0]
+
+
+def _actor_of(user: dict[str, Any] | None) -> tuple[EventActor, int | None]:
+    return (EventActor.USER, user["id"]) if user else (EventActor.SYSTEM, None)
 
 
 def record(
     conn: sqlite3.Connection,
     *,
-    actor: EventActor,
     verb: EventVerb,
     object_type: EventObjectType,
     summary: str,
+    user: dict[str, Any] | None = None,
+    actor: EventActor | None = None,
     object_id: int | None = None,
     actor_user_id: int | None = None,
     actor_detail: str | None = None,
@@ -42,13 +55,21 @@ def record(
 ) -> int:
     """Append one row. Takes an open connection so the event commits in the same
     transaction as the thing it describes — an audit trail that can disagree with the
-    data it audits is worse than none."""
+    data it audits is worse than none.
+
+    Pass `user` for anything a person did and the actor columns follow from it; pass
+    `actor` explicitly for the events nobody triggered — a match the scheduler made, a
+    job that interrupted itself. Every caller used to derive the pair by hand, which is
+    two lines of preamble per call site and two ways to get an audit row's author wrong.
+    """
+    if actor is None:
+        actor, actor_user_id = _actor_of(user)
     cur = conn.execute(
         "INSERT INTO events (ts, actor, actor_user_id, actor_detail, verb, "
         "object_type, object_id, summary, detail_json, request_id) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
-            _iso_now(),
+            clock.iso_now(),
             actor.value,
             actor_user_id,
             actor_detail,
@@ -75,8 +96,5 @@ def recent(limit: int = 50, before_id: int | None = None) -> list[dict[str, Any]
     sql += " ORDER BY id DESC LIMIT ?"
     params.append(limit)
 
-    conn = connection.connect()
-    try:
+    with connection.read() as conn:
         return [dict(r) for r in conn.execute(sql, params).fetchall()]
-    finally:
-        conn.close()

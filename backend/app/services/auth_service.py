@@ -9,10 +9,10 @@ and the WebSocket handshake gets authentication for free from a cookie.
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from typing import Any
 
-from ..core import config, security
+from ..core import clock, config, security
 from ..db import connection
 
 
@@ -26,15 +26,6 @@ class EmailTaken(AuthError):
 
 class BadCredentials(AuthError):
     pass
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def _iso(dt: datetime) -> str:
-    """ISO-8601 UTC with a Z suffix — §3.0's timestamp convention."""
-    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _company_domain(email: str) -> str:
@@ -51,7 +42,7 @@ def register(email: str, password: str, display_name: str) -> dict[str, Any]:
         display_name.strip(),
         _company_domain(email),
         security.hash_password(password),
-        _iso(_now()),
+        clock.iso_now(),
     )
     try:
         with connection.transaction() as conn:
@@ -69,8 +60,7 @@ def register(email: str, password: str, display_name: str) -> dict[str, Any]:
 
 
 def authenticate(email: str, password: str) -> dict[str, Any]:
-    conn = connection.connect()
-    try:
+    with connection.read() as conn:
         row = conn.execute(
             "SELECT * FROM users WHERE email = ?", (email.strip(),)
         ).fetchone()
@@ -84,22 +74,17 @@ def authenticate(email: str, password: str) -> dict[str, Any]:
         if not security.verify_password(password, row["password_hash"]):
             raise BadCredentials("email or password is incorrect")
 
-        now = _iso(_now())
+        now = clock.iso_now()
         conn.execute("UPDATE users SET last_login_at = ? WHERE id = ?", (now, row["id"]))
         user = dict(row)
         user["last_login_at"] = now
         return user
-    finally:
-        conn.close()
 
 
 def get_user(user_id: int) -> dict[str, Any] | None:
-    conn = connection.connect()
-    try:
+    with connection.read() as conn:
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         return dict(row) if row else None
-    finally:
-        conn.close()
 
 
 # ---------------------------------------------------------------- sessions
@@ -108,14 +93,14 @@ def get_user(user_id: int) -> dict[str, Any] | None:
 def create_session(user_id: int) -> tuple[str, datetime]:
     """Mint a session. Returns the raw token for the cookie — the DB only sees its hash."""
     token, token_hash = security.new_session_token()
-    now = _now()
+    now = clock.now()
     expires = now + timedelta(hours=config.SESSION_TTL_HOURS)
 
     with connection.transaction() as conn:
         conn.execute(
             "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) "
             "VALUES (?, ?, ?, ?)",
-            (token_hash, user_id, _iso(now), _iso(expires)),
+            (token_hash, user_id, clock.iso(now), clock.iso(expires)),
         )
     return token, expires
 
@@ -125,16 +110,13 @@ def resolve_session(token: str | None) -> dict[str, Any] | None:
     if not token:
         return None
 
-    conn = connection.connect()
-    try:
+    with connection.read() as conn:
         row = conn.execute(
             "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id "
             "WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?",
-            (security.hash_token(token), _iso(_now())),
+            (security.hash_token(token), clock.iso_now()),
         ).fetchone()
         return dict(row) if row else None
-    finally:
-        conn.close()
 
 
 def revoke_session(token: str | None) -> None:
@@ -144,5 +126,5 @@ def revoke_session(token: str | None) -> None:
     with connection.transaction() as conn:
         conn.execute(
             "UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL",
-            (_iso(_now()), security.hash_token(token)),
+            (clock.iso_now(), security.hash_token(token)),
         )

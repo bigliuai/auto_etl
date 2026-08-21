@@ -4,8 +4,9 @@
 
 import { useState } from 'react';
 import { inbox } from '../../lib/api';
+import { errorToast } from '../../lib/toast';
 import { useStore } from '../../store';
-import type { ApiError, InboxFile, InputSchema } from '../../lib/types';
+import type { InboxFile, InputSchema } from '../../lib/types';
 
 
 /** Claim a file for a schema whose filename pattern does not recognise it (§3.5's
@@ -90,7 +91,7 @@ export function AttachForm({
       });
       onAttached(schema);
     } catch (err) {
-      pushToast({ tone: 'error', title: 'Could not attach', lines: [(err as ApiError).detail], sticky: true });
+      pushToast(errorToast('Could not attach', err));
     } finally {
       setBusy(false);
     }

@@ -54,6 +54,17 @@ def classify(exc: Exception) -> ErrorClass:
     return ErrorClass.UNKNOWN
 
 
+def first_line(exc: Exception) -> str:
+    """DuckDB's first sentence — the one that names what went wrong.
+
+    Everything after it is a LINE/caret block pointing into SQL nobody typed. Three
+    steps wrote this out identically and a fourth inlined the same slice, so a message
+    that reads well in MAP could read differently in EXPORT for no reason.
+    """
+    text = str(exc).strip()
+    return text.splitlines()[0] if text else exc.__class__.__name__
+
+
 def issue_key(step: Step, field: str | None, error_class: ErrorClass) -> str:
     """`import::delimiter_mismatch`, `validate:dob:regex_fail`. The empty middle is
     deliberate — a step-level issue and a field-level one must never share a key."""

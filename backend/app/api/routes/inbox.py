@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from ...models.inbox import (
     AddRequest,
@@ -31,31 +31,6 @@ router = APIRouter(prefix="/inbox", tags=["inbox"])
 fs_router = APIRouter(prefix="/fs", tags=["inbox"])
 
 
-def _schema_http(exc: schema_service.SchemaError) -> HTTPException:
-    """Attach is an inbox route that fails for schema reasons, so it borrows the schema
-    router's mapping rather than inventing a second one: missing is 404, a draft or
-    archived schema is 409, a file that does not fit is 400."""
-    if isinstance(exc, schema_service.NotFound):
-        code = status.HTTP_404_NOT_FOUND
-    elif isinstance(exc, schema_service.NotEditable):
-        code = status.HTTP_409_CONFLICT
-    else:
-        code = status.HTTP_400_BAD_REQUEST
-    return HTTPException(status_code=code, detail=str(exc))
-
-
-def _http(exc: intake.IntakeError) -> HTTPException:
-    """One mapping, so /fs/list and /inbox/add can never disagree about what a
-    rejected path means."""
-    if isinstance(exc, intake.PathNotAllowed):
-        code = status.HTTP_403_FORBIDDEN
-    elif isinstance(exc, (intake.PathNotFound, intake.InboxFileNotFound)):
-        code = status.HTTP_404_NOT_FOUND
-    else:                                   # TooManyFiles, and anything added later
-        code = status.HTTP_400_BAD_REQUEST
-    return HTTPException(status_code=code, detail=str(exc))
-
-
 @fs_router.get("/list", response_model=DirListingOut)
 def list_dir(
     path: str | None = Query(default=None, description="absolute path; defaults to the first ingest root"),
@@ -63,20 +38,14 @@ def list_dir(
 ) -> DirListingOut:
     """Browse the server's own filesystem — the picker's only way to learn a real path,
     since the browser will never hand one to JavaScript (§4)."""
-    try:
-        return DirListingOut(**intake.list_dir(path))
-    except intake.IntakeError as exc:
-        raise _http(exc) from exc
+    return DirListingOut(**intake.list_dir(path))
 
 
 @router.post("/add", response_model=AddResult, status_code=status.HTTP_201_CREATED)
 def add(body: AddRequest, user: dict[str, Any] = Depends(current_user)) -> AddResult:
     """Register one file, or every file in a folder. Re-adding is a no-op per file:
     `duplicates` carries what was already known, `added` only what is new."""
-    try:
-        result = intake.add(body.path, recursive=body.recursive, user=user)
-    except intake.IntakeError as exc:
-        raise _http(exc) from exc
+    result = intake.add(body.path, recursive=body.recursive, user=user)
 
     return AddResult(
         source_path=result["source_path"],
@@ -96,13 +65,10 @@ def list_files(
     draft-from-file picker resolve against (§3.5)."""
     from ...db import connection
 
-    conn = connection.connect()
-    try:
+    with connection.read() as conn:
         rows = conn.execute(
             "SELECT * FROM inbox_files ORDER BY id DESC LIMIT ?", (limit,)
         ).fetchall()
-    finally:
-        conn.close()
     return [_out(dict(r)) for r in rows]
 
 
@@ -141,12 +107,9 @@ def attach_file(
     Returns the schema rather than the file: the caller already knows which file it
     attached, and the updated pattern list is the part it needs to render.
     """
-    try:
-        row = schema_service.attach_file(
-            file_id, body.input_schema_id, body.add_pattern, user=user
-        )
-    except schema_service.SchemaError as exc:
-        raise _schema_http(exc) from exc
+    row = schema_service.attach_file(
+        file_id, body.input_schema_id, body.add_pattern, user=user
+    )
     return InputSchemaOut.from_row(row, row["fields"], row["mappings"])
 
 
@@ -155,8 +118,5 @@ def delete_file(
     file_id: int, user: dict[str, Any] = Depends(current_user)
 ) -> Response:
     """Remove the inbox record and generated sample; leave the source file and schemas."""
-    try:
-        intake.delete(file_id, user=user)
-    except intake.IntakeError as exc:
-        raise _http(exc) from exc
+    intake.delete(file_id, user=user)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

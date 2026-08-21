@@ -13,11 +13,10 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from ..core import config
+from ..core import clock, config
 from ..db import connection, queries
 from ..models.enums import (
     AutonomyMode,
-    EventActor,
     EventObjectType,
     EventVerb,
     JobEventKind,
@@ -42,13 +41,18 @@ PURGE_ARTIFACTS = (
 
 
 class JobError(Exception):
-    """Refused before anything ran."""
+    """Refused before anything ran. A bad request unless a subclass says otherwise."""
 
 
-def _iso_now() -> str:
-    from datetime import datetime, timezone
+class JobNotFound(JobError):
+    """No such job. Separate from the base so the API layer does not have to read the
+    message to tell a missing job from a malformed request — which is what it did, by
+    testing whether the text ended in "does not exist"."""
 
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+class JobConflict(JobError):
+    """The job exists and the request is coherent, but its state does not allow this:
+    output already purged, a run that never finished, a damaged output path."""
 
 
 def _resolve_autonomy(schema: dict[str, Any]) -> tuple[AutonomyMode, int]:
@@ -107,7 +111,7 @@ def create(
             raise JobError("a job needs either an input_path or an inbox_file_id")
 
         mode, budget = _resolve_autonomy(schema)
-        now = _iso_now()
+        now = clock.iso_now()
         cur = conn.execute(
             "INSERT INTO jobs (input_schema_id, inbox_file_id, parent_job_id, input_path, "
             "output_dir, status, autonomy_mode, retry_budget, created_by, created_at) "
@@ -124,8 +128,7 @@ def create(
 
         event_service.record(
             conn,
-            actor=EventActor.USER if user else EventActor.SYSTEM,
-            actor_user_id=user["id"] if user else None,
+            user=user,
             verb=EventVerb.RAN,
             object_type=EventObjectType.JOB,
             object_id=job_id,
@@ -157,7 +160,7 @@ def record_event(
     cur = conn.execute(
         "INSERT INTO job_events (job_id, seq, ts, kind, step, field_name, message, "
         "payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (job_id, seq, _iso_now(), kind.value, step.value if step else None,
+        (job_id, seq, clock.iso_now(), kind.value, step.value if step else None,
          field_name, message, json.dumps(payload) if payload else None),
     )
     return cur.lastrowid
@@ -229,7 +232,7 @@ def run_context(job_id: int) -> dict[str, Any]:
 def _row(conn: sqlite3.Connection, job_id: int) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
     if row is None:
-        raise JobError(f"job {job_id} does not exist")
+        raise JobNotFound(f"job {job_id} does not exist")
     return dict(row)
 
 def recent(limit: int = 50) -> list[dict[str, Any]]:
@@ -317,26 +320,26 @@ def purge_output(job_id: int, *, user: dict[str, Any]) -> None:
     """
     job = get(job_id)
     if job["status"] != JobStatus.FINISHED.value:
-        raise JobError("only a finished job has output to remove")
+        raise JobConflict("only a finished job has output to remove")
     if job.get("output_purged_at"):
-        raise JobError("this job's generated files were already removed")
+        raise JobConflict("this job's generated files were already removed")
 
     expected_dir = (config.RUNS_DIR / str(job_id)).resolve()
     output_dir = Path(job["output_dir"]).resolve()
     if output_dir != expected_dir:
-        raise JobError("the job output directory is invalid and cannot be removed")
+        raise JobConflict("the job output directory is invalid and cannot be removed")
 
     for name in PURGE_ARTIFACTS:
         artifact = output_dir / name
         try:
             if artifact.exists() or artifact.is_symlink():
                 if artifact.is_dir():
-                    raise JobError(f"refusing to remove unexpected directory {name}")
+                    raise JobConflict(f"refusing to remove unexpected directory {name}")
                 artifact.unlink()
         except OSError as exc:
-            raise JobError(f"could not remove {name}: {exc.strerror or str(exc)}") from exc
+            raise JobConflict(f"could not remove {name}: {exc.strerror or str(exc)}") from exc
 
-    purged_at = _iso_now()
+    purged_at = clock.iso_now()
     with connection.transaction() as conn:
         conn.execute("UPDATE jobs SET output_purged_at = ? WHERE id = ?", (purged_at, job_id))
         record_event(
@@ -348,11 +351,10 @@ def purge_output(job_id: int, *, user: dict[str, Any]) -> None:
         )
         event_service.record(
             conn,
-            actor=EventActor.USER,
-            actor_user_id=user["id"],
+            user=user,
             verb=EventVerb.DELETED,
             object_type=EventObjectType.JOB,
             object_id=job_id,
-            summary=f"{user.get('display_name') or user['email']} removed generated files for job {job_id}",
+            summary=f"{event_service.actor_name(user)} removed generated files for job {job_id}",
             detail={"artifacts": list(PURGE_ARTIFACTS)},
         )

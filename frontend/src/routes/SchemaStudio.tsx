@@ -17,7 +17,8 @@ import { MappingGrid } from '../components/studio/MappingGrid';
 import MasterStudio from './MasterStudio';
 import { StatusPill } from '../components/common/StatusPill';
 import { schemas as api } from '../lib/api';
-import { COLUMN_NAME_HINT, isLegalColumnName, toColumnName } from '../lib/columnName';
+import { COLUMN_NAME_HINT, isLegalColumnName, normalizeNames, renameFirstToast, toColumnName, withCurrent } from '../lib/columnName';
+import { errorToast } from '../lib/toast';
 import { useStore } from '../store';
 import type { ApiError, BlockingField, GateResult, InputField, InputFieldInput, InputSchema, MasterSchema } from '../lib/types';
 
@@ -26,7 +27,6 @@ type MetadataDraft = Pick<InputSchema,
   'encoding' | 'row_width' | 'ncols' | 'filename_patterns' | 'precondition_sql'>;
 
 const STEPS = ['File metadata', 'Source columns', 'Mappings'];
-const SOURCE_TYPES = ['VARCHAR', 'INTEGER', 'BIGINT', 'DECIMAL(18,2)', 'DOUBLE', 'BOOLEAN', 'DATE', 'TIMESTAMP'];
 
 function metadataDraft(schema: InputSchema): MetadataDraft {
   return {
@@ -260,7 +260,7 @@ function SourceFields({
             <tbody>{fields.map((field, index) => (
               <tr key={field.id}>
                 <td>{editing ? <input className={`grid-expr${isLegalColumnName(field.name) ? '' : ' is-invalid'}`} value={field.name} title={isLegalColumnName(field.name) ? undefined : COLUMN_NAME_HINT} onChange={(e) => onChange(index, { name: e.target.value })} onBlur={(e) => onChange(index, { name: toColumnName(e.target.value) })} /> : <code>{field.name}</code>}</td>
-                <td>{editing ? <select className="grid-expr" value={field.dtype_guess} onChange={(e) => onChange(index, { dtype_guess: e.target.value })}>{[...new Set([field.dtype_guess, ...SOURCE_TYPES])].map((type) => <option key={type}>{type}</option>)}</select> : field.dtype_guess}</td>
+                <td>{editing ? <select className="grid-expr" value={field.dtype_guess} onChange={(e) => onChange(index, { dtype_guess: e.target.value })}>{withCurrent(field.dtype_guess).map((type) => <option key={type}>{type}</option>)}</select> : field.dtype_guess}</td>
                 {fileFormat === 'fixed' && <td>{editing ? <input className="grid-expr source-width" type="number" min="1" value={field.width ?? ''} onChange={(e) => onChange(index, { width: Number(e.target.value) || null })} /> : field.width ?? '—'}</td>}
               </tr>
             ))}</tbody>
@@ -381,7 +381,7 @@ function InputStudio({ schemaId, editing }: { schemaId: number; editing: boolean
       setSchema(await api.setMapping(schemaId, masterFieldId, body));
       await loadGate();
     } catch (err) {
-      pushToast({ tone: 'error', title: 'Save failed', lines: [(err as ApiError).detail], sticky: true });
+      pushToast(errorToast('Save failed', err));
     }
   };
 
@@ -413,7 +413,7 @@ function InputStudio({ schemaId, editing }: { schemaId: number; editing: boolean
       });
       return true;
     } catch (err) {
-      pushToast({ tone: 'error', title: 'Save failed', lines: [(err as ApiError).detail], sticky: true });
+      pushToast(errorToast('Save failed', err));
       return false;
     } finally {
       setBusy(false);
@@ -423,18 +423,11 @@ function InputStudio({ schemaId, editing }: { schemaId: number; editing: boolean
   const saveSourceFields = async (): Promise<boolean> => {
     if (!sourceFieldsDirty) return true;
     // Same rule as the master editor: expressions reference these names directly, so
-    // they have to be identifiers (§3.9). Slug what can be slugged, and stop here for
-    // what cannot rather than spending a round trip on a certain rejection.
-    const named = sourceFields.map((f) => ({ ...f, name: toColumnName(f.name) }));
+    // they have to be identifiers (§3.9).
+    const { named, illegal } = normalizeNames(sourceFields);
     setSourceFields(named);
-    const illegal = named.filter((f) => !isLegalColumnName(f.name));
     if (illegal.length > 0) {
-      pushToast({
-        tone: 'error',
-        title: `Rename ${illegal.length === 1 ? 'one column' : `${illegal.length} columns`} before saving`,
-        lines: [illegal.map((f) => f.name.trim() || '(unnamed)').join(', '), COLUMN_NAME_HINT],
-        sticky: true,
-      });
+      pushToast(renameFirstToast('column', illegal));
       return false;
     }
     setBusy(true);
@@ -443,7 +436,7 @@ function InputStudio({ schemaId, editing }: { schemaId: number; editing: boolean
       pushToast({ tone: 'success', title: 'Source columns saved' });
       return true;
     } catch (err) {
-      pushToast({ tone: 'error', title: 'Save failed', lines: [(err as ApiError).detail], sticky: true });
+      pushToast(errorToast('Save failed', err));
       return false;
     } finally {
       setBusy(false);
@@ -482,7 +475,7 @@ function InputStudio({ schemaId, editing }: { schemaId: number; editing: boolean
           : [`Files matching ${committed.filename_patterns.join(' or ')} will now be claimed automatically.`],
       });
     } catch (err) {
-      pushToast({ tone: 'error', title: 'Commit refused', lines: [(err as ApiError).detail], sticky: true });
+      pushToast(errorToast('Commit refused', err));
     } finally {
       setBusy(false);
     }

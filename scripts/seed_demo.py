@@ -61,11 +61,8 @@ def _demo_user() -> dict:
     """Read straight from `users` rather than through auth_service: the service has no
     lookup-by-email of its own, and inventing one for a seed script would put a
     user-enumeration helper in the API layer for no other caller."""
-    conn = connection.connect()
-    try:
+    with connection.read() as conn:
         row = conn.execute("SELECT * FROM users WHERE email = ?", (DEMO_EMAIL,)).fetchone()
-    finally:
-        conn.close()
     if row is not None:
         return dict(row)
     return auth_service.register(DEMO_EMAIL, DEMO_PASSWORD, DEMO_NAME)
@@ -107,16 +104,13 @@ def _acme_schema(user: dict, master: dict) -> dict | None:
     if result["added"]:
         file_row = result["added"][0]
     elif result["duplicates"]:
-        conn = connection.connect()
-        try:
+        with connection.read() as conn:
             file_row = dict(
                 conn.execute(
                     "SELECT * FROM inbox_files WHERE id = ?",
                     (result["duplicates"][0]["existing_file_id"],),
                 ).fetchone()
             )
-        finally:
-            conn.close()
     else:
         print("  ! the known-clean file was rejected; skipping the input schema")
         return None

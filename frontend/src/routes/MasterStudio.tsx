@@ -20,7 +20,8 @@ import { AppShell, PageHead } from '../components/common/AppShell';
 import { Icon } from '../components/common/Icon';
 import { StatusPill } from '../components/common/StatusPill';
 import { schemas as api } from '../lib/api';
-import { COLUMN_NAME_HINT, isLegalColumnName, toColumnName } from '../lib/columnName';
+import { COLUMN_NAME_HINT, isLegalColumnName, normalizeNames, renameFirstToast, toColumnName, withCurrent } from '../lib/columnName';
+import { errorToast } from '../lib/toast';
 import { useStore } from '../store';
 import type { ApiError, MasterFieldInput, MasterSchema } from '../lib/types';
 
@@ -32,18 +33,6 @@ const BLANK: MasterFieldInput = {
   example_value: null,
   description: null,
 };
-
-const TYPE_OPTIONS = [
-  'VARCHAR',
-  'INTEGER',
-  'BIGINT',
-  'DECIMAL(18,2)',
-  'DOUBLE',
-  'BOOLEAN',
-  'DATE',
-  'TIMESTAMP',
-  'JSON',
-];
 
 /** Carries `id` through, which is what lets the server edit in place instead of
  *  replacing the list. A field with no id is a new one. */
@@ -120,7 +109,7 @@ function TypeField({
   value: string;
   onChange: (value: string) => void;
 }) {
-  const options = TYPE_OPTIONS.includes(value) ? TYPE_OPTIONS : [value, ...TYPE_OPTIONS];
+  const options = withCurrent(value);
 
   return (
     <div className="field-row">
@@ -176,21 +165,10 @@ export default function MasterStudio({ masterId, editing }: { masterId: number; 
   };
 
   const save = async () => {
-    // Blur normalises names as you go, but Save can be reached without ever leaving the
-    // last input — and a name slugging cannot rescue (empty, or leading with a digit)
-    // never normalises at all. Catch both here: the alternative is a round trip that
-    // comes back as one toast listing every rejected field at once, after the whole
-    // form is filled in.
-    const named = fields.map((f) => ({ ...f, name: toColumnName(f.name) }));
+    const { named, illegal } = normalizeNames(fields);
     setFields(named);
-    const illegal = named.filter((f) => !isLegalColumnName(f.name));
     if (illegal.length > 0) {
-      pushToast({
-        tone: 'error',
-        title: `Rename ${illegal.length === 1 ? 'one field' : `${illegal.length} fields`} before saving`,
-        lines: [illegal.map((f) => f.name.trim() || '(unnamed)').join(', '), COLUMN_NAME_HINT],
-        sticky: true,
-      });
+      pushToast(renameFirstToast('field', illegal));
       return;
     }
 
@@ -215,7 +193,7 @@ export default function MasterStudio({ masterId, editing }: { masterId: number; 
       // button, and the header keeps the return path to the schema list visible.
       navigate(`/schema/${masterId}?type=master`);
     } catch (err) {
-      pushToast({ tone: 'error', title: 'Save failed', lines: [(err as ApiError).detail], sticky: true });
+      pushToast(errorToast('Save failed', err));
     } finally {
       setBusy(false);
     }
@@ -232,7 +210,7 @@ export default function MasterStudio({ masterId, editing }: { masterId: number; 
         lines: ['Input schemas can target it.'],
       });
     } catch (err) {
-      pushToast({ tone: 'error', title: 'Commit refused', lines: [(err as ApiError).detail], sticky: true });
+      pushToast(errorToast('Commit refused', err));
     } finally {
       setBusy(false);
     }

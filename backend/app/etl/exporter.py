@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .duckdb_util import _literal
-from .errors import StepError
+from .errors import StepError, first_line
 from .mapper import MAPPED_TABLE
 
 SAMPLE_ROWS = 100
@@ -32,8 +32,7 @@ def run(con: Any, output_dir: Path) -> dict[str, Any]:
             f"TO {_literal(str(sample))} (FORMAT CSV, HEADER)"
         )
     except Exception as exc:
-        text = str(exc).strip()
-        raise StepError(text.splitlines()[0] if text else exc.__class__.__name__) from exc
+        raise StepError(first_line(exc)) from exc
 
     rows = con.execute(f"SELECT COUNT(*) FROM {MAPPED_TABLE}").fetchone()[0]
     return {

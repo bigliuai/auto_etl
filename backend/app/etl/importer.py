@@ -14,7 +14,7 @@ from typing import Any
 
 from ..models.enums import ErrorClass, FileFormat
 from .duckdb_util import _ident, _literal
-from .errors import StepError
+from .errors import StepError, first_line
 
 #: The table every later step reads. One name, because the steps are a pipeline and
 #: naming each stage's output after the stage that made it is how you end up with
@@ -113,7 +113,7 @@ def _readable(exc: Exception, schema: dict[str, Any]) -> str:
     """DuckDB's column-count complaint is the delimiter story in disguise: if the file
     parsed as one column when the schema expects several, the separator is wrong, and
     saying so is the difference between a fixable error and a puzzle."""
-    text = str(exc).strip().splitlines()[0] if str(exc).strip() else exc.__class__.__name__
+    text = first_line(exc)
     expected = schema.get("ncols")
     if expected and expected > 1 and "column" in text.lower():
         delimiter = (schema["delimiter"] or ",").replace("\t", "\\t")

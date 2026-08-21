@@ -20,6 +20,33 @@ from pydantic import BaseModel, Field, field_validator
 
 from .enums import Confidence, FileFormat, SchemaStatus, Source
 
+
+def column_name(value: str) -> str:
+    """Validate a column name, or say why it is not one.
+
+    A master field's name becomes the `AS <alias>` of the generated MAP select and the
+    header of the exported parquet (§3.7); an input field's name is the vocabulary
+    mapping expressions are written against (§3.9). Both have to survive being an
+    unquoted DuckDB identifier, so both ran this check — as two verbatim copies,
+    error message included. The SPA states the same rule a third time, in
+    `lib/columnName.ts`, which is unavoidable across the language boundary and is
+    documented there as mirroring this one.
+    """
+    value = value.strip()
+    if not value.replace("_", "").isalnum() or value[0].isdigit():
+        raise ValueError(
+            f"{value!r} is not a legal column name — letters, digits, underscore, "
+            "and not leading with a digit"
+        )
+    return value
+
+
+def _validates_column_name(cls: Any, value: str) -> str:
+    """`column_name` in the shape pydantic wants from a field validator. Both field
+    models attach this rather than restating the rule."""
+    return column_name(value)
+
+
 # --------------------------------------------------------------- master schemas
 
 
@@ -40,18 +67,7 @@ class MasterFieldIn(BaseModel):
     required: bool = False
     example_value: str | None = None
 
-    @field_validator("name")
-    @classmethod
-    def _identifier(cls, v: str) -> str:
-        """The name becomes `<expr> AS <name>` in the generated MAP select, so it has
-        to survive being an unquoted DuckDB identifier."""
-        v = v.strip()
-        if not v.replace("_", "").isalnum() or v[0].isdigit():
-            raise ValueError(
-                f"{v!r} is not a legal column name — letters, digits, underscore, "
-                "and not leading with a digit"
-            )
-        return v
+    _identifier = field_validator("name")(classmethod(_validates_column_name))
 
 
 class MasterFieldOut(MasterFieldIn):
@@ -154,16 +170,7 @@ class InputFieldIn(BaseModel):
     dtype_guess: str = "VARCHAR"
     width: int | None = None
 
-    @field_validator("name")
-    @classmethod
-    def _identifier(cls, v: str) -> str:
-        v = v.strip()
-        if not v.replace("_", "").isalnum() or v[0].isdigit():
-            raise ValueError(
-                f"{v!r} is not a legal column name — letters, digits, underscore, "
-                "and not leading with a digit"
-            )
-        return v
+    _identifier = field_validator("name")(classmethod(_validates_column_name))
 
 
 class MappingOut(BaseModel):

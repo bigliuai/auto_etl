@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from .duckdb_util import _ident
-from .errors import StepError
+from .errors import StepError, first_line
 from .precondition import KEPT_VIEW
 
 MAPPED_TABLE = "mapped"
@@ -64,7 +64,7 @@ def run(con: Any, mappings: list[dict[str, Any]]) -> int:
         field = _blame(con, mappings, exc)
         failed = next((mapping for mapping in mappings if mapping["name"] == field), None)
         raise StepError(
-            _first_line(exc),
+            first_line(exc),
             field=field,
             payload={
                 "sql": select,
@@ -92,8 +92,3 @@ def _blame(con: Any, mappings: list[dict[str, Any]], exc: Exception) -> str | No
         except Exception:
             return mapping["name"]
     return None
-
-
-def _first_line(exc: Exception) -> str:
-    text = str(exc).strip()
-    return text.splitlines()[0] if text else exc.__class__.__name__

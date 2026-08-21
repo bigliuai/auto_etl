@@ -24,10 +24,10 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from ..core import clock
 from ..db import connection, queries
 from ..etl import duckdb_util
 from ..models.enums import (
@@ -59,18 +59,54 @@ class Invalid(SchemaError):
     """The request is well-formed but wrong — an unknown master, a bad regex."""
 
 
-def _iso_now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+def _duplicates(values: list[Any]) -> list[Any]:
+    """The values that appear more than once, sorted. Written out three times before
+    this — twice for names and once for ids — each with its own quadratic `count()`
+    inside a set comprehension."""
+    seen: set[Any] = set()
+    repeated: set[Any] = set()
+    for value in values:
+        (repeated if value in seen else seen).add(value)
+    return sorted(repeated)
 
 
-def _who(user: dict[str, Any] | None) -> str:
-    if not user:
-        return "system"
-    return user.get("display_name") or user["email"].split("@", 1)[0]
+def _set_file_claim(
+    conn: sqlite3.Connection,
+    file_id: int,
+    status: InboxFileStatus,
+    method: MatchMethod,
+    schema_id: int | None,
+) -> None:
+    """Record which schema owns a file, and how that was decided.
+
+    The four columns move together or not at all: a `matched` row with no
+    `input_schema_id`, or a schema id with `match_method='none'`, is a state nothing
+    downstream knows how to read. They were written as four separate UPDATE statements
+    in four places, which is four chances to move three of them.
+
+    `match_confidence` is always cleared. Every path through here is deterministic —
+    a pattern matched, or a person said so — and §3.5 reserves the column for the
+    agent's own guesses.
+    """
+    conn.execute(
+        "UPDATE inbox_files SET status = ?, match_method = ?, match_confidence = NULL, "
+        "input_schema_id = ? WHERE id = ?",
+        (status.value, method.value, schema_id, file_id),
+    )
 
 
-def _actor(user: dict[str, Any] | None) -> tuple[EventActor, int | None]:
-    return (EventActor.USER, user["id"]) if user else (EventActor.SYSTEM, None)
+def _stub_mappings(
+    conn: sqlite3.Connection, schema_id: int, master_schema_id: int
+) -> None:
+    """One empty mapping row per target field, so the Studio grid and the commit gate
+    both see a complete row set from the start. `source` stays 'agent' until a person
+    edits it, which is what makes the authorship count meaningful later."""
+    for field in _master_fields(conn, master_schema_id):
+        conn.execute(
+            "INSERT INTO mappings (input_schema_id, master_field_id, source) "
+            "VALUES (?, ?, ?)",
+            (schema_id, field["id"], Source.AGENT.value),
+        )
 
 
 # ------------------------------------------------------------- master schemas
@@ -88,20 +124,18 @@ def create_master(
             "INSERT INTO master_schemas (name, description, status, created_by, created_at) "
             "VALUES (?, ?, ?, ?, ?)",
             (name, description, SchemaStatus.DRAFT.value,
-             user["id"] if user else None, _iso_now()),
+             user["id"] if user else None, clock.iso_now()),
         )
         master_id = int(cur.lastrowid)
         _replace_master_fields(conn, master_id, fields)
 
-        actor, actor_user_id = _actor(user)
         event_service.record(
             conn,
-            actor=actor,
-            actor_user_id=actor_user_id,
+            user=user,
             verb=EventVerb.CREATED,
             object_type=EventObjectType.MASTER_SCHEMA,
             object_id=master_id,
-            summary=f"{_who(user)} created master schema {name} ({len(fields)} fields)",
+            summary=f"{event_service.actor_name(user)} created master schema {name} ({len(fields)} fields)",
         )
         return _master_row(conn, master_id)
 
@@ -161,14 +195,12 @@ def _sync_master_fields(
         rendered = ", ".join(str(field_id) for field_id in sorted(foreign_ids))
         raise Invalid(f"field id(s) {rendered} do not belong to this master schema")
 
-    supplied_id_list = [f["id"] for f in fields if f.get("id") is not None]
-    duplicate_ids = sorted({field_id for field_id in supplied_id_list if supplied_id_list.count(field_id) > 1})
+    duplicate_ids = _duplicates([f["id"] for f in fields if f.get("id") is not None])
     if duplicate_ids:
         rendered = ", ".join(str(field_id) for field_id in duplicate_ids)
         raise Invalid(f"field id(s) may appear only once: {rendered}")
 
-    names = [f["name"] for f in fields]
-    duplicates = sorted({name for name in names if names.count(name) > 1})
+    duplicates = _duplicates([f["name"] for f in fields])
     if duplicates:
         raise Invalid(f"field names must be unique: {', '.join(duplicates)}")
 
@@ -278,15 +310,13 @@ def _revert_master_to_draft(
         "WHERE id = ?",
         (SchemaStatus.DRAFT.value, row["id"]),
     )
-    actor, actor_user_id = _actor(user)
     event_service.record(
         conn,
-        actor=actor,
-        actor_user_id=actor_user_id,
+        user=user,
         verb=EventVerb.EDITED,
         object_type=EventObjectType.MASTER_SCHEMA,
         object_id=row["id"],
-        summary=f"{_who(user)} reverted master schema {row['name']} to draft",
+        summary=f"{event_service.actor_name(user)} reverted master schema {row['name']} to draft",
         detail={"from": SchemaStatus.COMMITTED.value},
     )
 
@@ -354,9 +384,9 @@ def update_master(
             changes = _sync_master_fields(conn, master_id, fields)
 
         if not structural:
-            summary = f"{_who(user)} updated descriptions on {row['name']}"
+            summary = f"{event_service.actor_name(user)} updated descriptions on {row['name']}"
         else:
-            summary = f"{_who(user)} edited master schema {row['name']}"
+            summary = f"{event_service.actor_name(user)} edited master schema {row['name']}"
             if changes.get("dropped_mappings"):
                 # Never silent: an expression somebody wrote just stopped existing.
                 summary += (
@@ -364,11 +394,9 @@ def update_master(
                     f"{changes['dropped_mappings']} mapping(s)"
                 )
 
-        actor, actor_user_id = _actor(user)
         event_service.record(
             conn,
-            actor=actor,
-            actor_user_id=actor_user_id,
+            user=user,
             verb=EventVerb.EDITED,
             object_type=EventObjectType.MASTER_SCHEMA,
             object_id=master_id,
@@ -398,7 +426,7 @@ def commit_master(master_id: int, user: dict[str, Any] | None = None) -> dict[st
             conn.execute(
                 "UPDATE master_schemas SET status = ?, committed_at = ?, committed_by = ? "
                 "WHERE id = ?",
-                (SchemaStatus.COMMITTED.value, _iso_now(),
+                (SchemaStatus.COMMITTED.value, clock.iso_now(),
                  user["id"] if user else None, master_id),
             )
         except sqlite3.IntegrityError as exc:
@@ -407,15 +435,13 @@ def commit_master(master_id: int, user: dict[str, Any] | None = None) -> dict[st
                 f"a committed master schema named {row['name']!r} already exists"
             ) from exc
 
-        actor, actor_user_id = _actor(user)
         event_service.record(
             conn,
-            actor=actor,
-            actor_user_id=actor_user_id,
+            user=user,
             verb=EventVerb.COMMITTED,
             object_type=EventObjectType.MASTER_SCHEMA,
             object_id=master_id,
-            summary=f"{_who(user)} committed master schema {row['name']}",
+            summary=f"{event_service.actor_name(user)} committed master schema {row['name']}",
         )
         return _master_row(conn, master_id)
 
@@ -436,29 +462,23 @@ def delete_master(master_id: int, user: dict[str, Any] | None = None) -> None:
             )
         conn.execute("DELETE FROM master_schemas WHERE id = ?", (master_id,))
 
-        actor, actor_user_id = _actor(user)
         event_service.record(
             conn,
-            actor=actor,
-            actor_user_id=actor_user_id,
+            user=user,
             verb=EventVerb.DELETED,
             object_type=EventObjectType.MASTER_SCHEMA,
             object_id=master_id,
-            summary=f"{_who(user)} deleted master schema {row['name']}",
+            summary=f"{event_service.actor_name(user)} deleted master schema {row['name']}",
         )
 
 
 def get_master(master_id: int) -> dict[str, Any]:
-    conn = connection.connect()
-    try:
+    with connection.read() as conn:
         return _master_row(conn, master_id)
-    finally:
-        conn.close()
 
 
 def list_masters(status: str | None = None) -> list[dict[str, Any]]:
-    conn = connection.connect()
-    try:
+    with connection.read() as conn:
         sql = "SELECT * FROM master_schemas"
         params: list[Any] = []
         if status:
@@ -470,8 +490,6 @@ def list_masters(status: str | None = None) -> list[dict[str, Any]]:
             row["fields"] = _master_fields(conn, row["id"])
             row["dependents"] = len(_master_dependents(conn, row["id"]))
         return rows
-    finally:
-        conn.close()
 
 
 def _require_master(conn: sqlite3.Connection, master_id: int) -> dict[str, Any]:
@@ -596,7 +614,7 @@ def create_input_from_file(
                 _dump_patterns([suggest_filename_pattern(file_row["original_filename"])]),
                 file_id,
                 user["id"] if user else None,
-                _iso_now(),
+                clock.iso_now(),
             ),
         )
         schema_id = int(cur.lastrowid)
@@ -609,35 +627,24 @@ def create_input_from_file(
                 (schema_id, ord_, name, json.dumps(samples)),
             )
 
-        # A stub per master field, so the Studio grid and the commit gate both see a
-        # complete row set from the start. `source` stays 'agent' until someone edits.
         if master_schema_id is not None:
-            for field in _master_fields(conn, master_schema_id):
-                conn.execute(
-                    "INSERT INTO mappings (input_schema_id, master_field_id, source) "
-                    "VALUES (?, ?, ?)",
-                    (schema_id, field["id"], Source.AGENT.value),
-                )
+            _stub_mappings(conn, schema_id, master_schema_id)
 
         # The file is now being worked on by this draft, so it no longer belongs in
         # the unclaimed queue. It is not "matched" yet: only a committed schema is
         # live enough to claim a file for processing.
-        conn.execute(
-            "UPDATE inbox_files SET status = ?, match_method = ?, match_confidence = NULL, "
-            "input_schema_id = ? WHERE id = ?",
-            (InboxFileStatus.DRAFTING.value, MatchMethod.HUMAN.value, schema_id, file_id),
+        _set_file_claim(
+            conn, file_id, InboxFileStatus.DRAFTING, MatchMethod.HUMAN, schema_id
         )
 
-        actor, actor_user_id = _actor(user)
         event_service.record(
             conn,
-            actor=actor,
-            actor_user_id=actor_user_id,
+            user=user,
             verb=EventVerb.CREATED,
             object_type=EventObjectType.INPUT_SCHEMA,
             object_id=schema_id,
             summary=(
-                f"{_who(user)} drafted an input schema for {vendor} "
+                f"{event_service.actor_name(user)} drafted an input schema for {vendor} "
                 f"from {file_row['original_filename']}"
             ),
             detail={"file_id": file_id, "master_schema_id": master_schema_id},
@@ -797,15 +804,13 @@ def update_input(
             params.append(schema_id)
             conn.execute(f"UPDATE input_schemas SET {', '.join(sets)} WHERE id = ?", params)
 
-        actor, actor_user_id = _actor(user)
         event_service.record(
             conn,
-            actor=actor,
-            actor_user_id=actor_user_id,
+            user=user,
             verb=EventVerb.EDITED,
             object_type=EventObjectType.INPUT_SCHEMA,
             object_id=schema_id,
-            summary=f"{_who(user)} edited input schema for {row['vendor']}",
+            summary=f"{event_service.actor_name(user)} edited input schema for {row['vendor']}",
             detail={"changed": sorted(k for k in patch if patch[k] is not None)},
         )
         return _input_row(conn, schema_id)
@@ -829,8 +834,7 @@ def _sync_input_fields(
     if len(incoming_ids) != len(set(incoming_ids)):
         raise Invalid("each source column may appear only once")
 
-    names = [field["name"] for field in fields]
-    duplicates = sorted({name for name in names if names.count(name) > 1})
+    duplicates = _duplicates([field["name"] for field in fields])
     if duplicates:
         raise Invalid(f"source column names must be unique: {', '.join(duplicates)}")
 
@@ -860,11 +864,7 @@ def _retarget_mappings(conn: sqlite3.Connection, schema_id: int, master_schema_i
     written to produce a different set of columns. Dropping them is honest; silently
     keeping rows whose master_field_id belongs to another schema is not."""
     conn.execute("DELETE FROM mappings WHERE input_schema_id = ?", (schema_id,))
-    for field in _master_fields(conn, master_schema_id):
-        conn.execute(
-            "INSERT INTO mappings (input_schema_id, master_field_id, source) VALUES (?, ?, ?)",
-            (schema_id, field["id"], Source.AGENT.value),
-        )
+    _stub_mappings(conn, schema_id, master_schema_id)
 
 
 def _revert_input_to_draft(
@@ -882,15 +882,13 @@ def _revert_input_to_draft(
         "WHERE id = ?",
         (SchemaStatus.DRAFT.value, row["id"]),
     )
-    actor, actor_user_id = _actor(user)
     event_service.record(
         conn,
-        actor=actor,
-        actor_user_id=actor_user_id,
+        user=user,
         verb=EventVerb.EDITED,
         object_type=EventObjectType.INPUT_SCHEMA,
         object_id=row["id"],
-        summary=f"{_who(user)} reverted input schema for {row['vendor']} to draft",
+        summary=f"{event_service.actor_name(user)} reverted input schema for {row['vendor']} to draft",
         detail={"from": SchemaStatus.COMMITTED.value},
     )
 
@@ -945,7 +943,7 @@ def set_mapping(
                 (
                     schema_id, master_field_id, expression, values.get("confidence"),
                     Source.USER.value if user else Source.AGENT.value,
-                    syntax_ok, user["id"] if user else None, _iso_now(),
+                    syntax_ok, user["id"] if user else None, clock.iso_now(),
                 ),
             )
         else:
@@ -961,23 +959,21 @@ def set_mapping(
                     Source.USER.value if user else existing["source"],
                     syntax_ok,
                     user["id"] if user else existing["last_edited_by"],
-                    _iso_now(),
+                    clock.iso_now(),
                     existing["id"],
                 ),
             )
 
-        actor, actor_user_id = _actor(user)
         event_service.record(
             conn,
-            actor=actor,
-            actor_user_id=actor_user_id,
+            user=user,
             verb=EventVerb.EDITED,
             object_type=EventObjectType.MAPPING,
             object_id=schema_id,
             summary=(
-                f"{_who(user)} mapped {field['name']} for {row['vendor']}"
+                f"{event_service.actor_name(user)} mapped {field['name']} for {row['vendor']}"
                 if expression
-                else f"{_who(user)} cleared the mapping for {field['name']}"
+                else f"{event_service.actor_name(user)} cleared the mapping for {field['name']}"
             ),
             detail={"master_field": field["name"], "expression": expression,
                     "syntax_ok": syntax_ok},
@@ -987,12 +983,9 @@ def set_mapping(
 
 def commit_gate(schema_id: int) -> list[dict[str, Any]]:
     """Unmapped required fields to show as commit warnings (§3.10)."""
-    conn = connection.connect()
-    try:
+    with connection.read() as conn:
         row = _require_input(conn, schema_id)
         return _blocking(conn, row)
-    finally:
-        conn.close()
 
 
 def _blocking(conn: sqlite3.Connection, row: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1043,7 +1036,7 @@ def commit_input(schema_id: int, user: dict[str, Any] | None = None) -> dict[str
             conn.execute(
                 "UPDATE input_schemas SET status = ?, version = ?, system_name = ?, "
                 "committed_at = ?, committed_by = ? WHERE id = ?",
-                (SchemaStatus.COMMITTED.value, version, system_name, _iso_now(),
+                (SchemaStatus.COMMITTED.value, version, system_name, clock.iso_now(),
                  user["id"] if user else None, schema_id),
             )
         except sqlite3.IntegrityError as exc:
@@ -1061,15 +1054,13 @@ def commit_input(schema_id: int, user: dict[str, Any] | None = None) -> dict[str
                 "another commit of this lineage won the race — reload and try again"
             ) from exc
 
-        actor, actor_user_id = _actor(user)
         event_service.record(
             conn,
-            actor=actor,
-            actor_user_id=actor_user_id,
+            user=user,
             verb=EventVerb.COMMITTED,
             object_type=EventObjectType.INPUT_SCHEMA,
             object_id=schema_id,
-            summary=f"{_who(user)} committed {system_name}",
+            summary=f"{event_service.actor_name(user)} committed {system_name}",
             detail={"version": version, "system_name": system_name, "warnings": warnings},
         )
         rematch_unclaimed(conn)
@@ -1115,16 +1106,12 @@ def _system_name(row: dict[str, Any], master_name: str, version: int) -> str:
 
 
 def get_input(schema_id: int) -> dict[str, Any]:
-    conn = connection.connect()
-    try:
+    with connection.read() as conn:
         return _input_row(conn, schema_id)
-    finally:
-        conn.close()
 
 
 def list_inputs(status: str | None = None, vendor: str | None = None) -> list[dict[str, Any]]:
-    conn = connection.connect()
-    try:
+    with connection.read() as conn:
         sql, params = "SELECT * FROM input_schemas", []
         where = []
         if status:
@@ -1140,8 +1127,6 @@ def list_inputs(status: str | None = None, vendor: str | None = None) -> list[di
         for row in rows:
             row["filename_patterns"] = filename_patterns(row)
         return rows
-    finally:
-        conn.close()
 
 
 def delete_input(schema_id: int, user: dict[str, Any] | None = None) -> None:
@@ -1159,15 +1144,13 @@ def delete_input(schema_id: int, user: dict[str, Any] | None = None) -> None:
         )
         conn.execute("DELETE FROM input_schemas WHERE id = ?", (schema_id,))
 
-        actor, actor_user_id = _actor(user)
         event_service.record(
             conn,
-            actor=actor,
-            actor_user_id=actor_user_id,
+            user=user,
             verb=EventVerb.DELETED,
             object_type=EventObjectType.INPUT_SCHEMA,
             object_id=schema_id,
-            summary=f"{_who(user)} deleted the draft input schema for {row['vendor']}",
+            summary=f"{event_service.actor_name(user)} deleted the draft input schema for {row['vendor']}",
         )
 
 
@@ -1265,13 +1248,10 @@ def _require_valid_regex(pattern: str) -> None:
 def check(schema_id: int, expression: str, kind: str = "mapping") -> duckdb_util.CheckResult:
     """`POST /mappings/check` — the same DuckDB call `set_mapping` makes, without
     storing anything. The Studio calls it on every keystroke pause."""
-    conn = connection.connect()
-    try:
+    with connection.read() as conn:
         row = _require_input(conn, schema_id)
         columns = [f["name"] for f in _input_fields(conn, schema_id)]
         sample = _sample_for(conn, row)
-    finally:
-        conn.close()
 
     if kind == "precondition":
         return duckdb_util.check_precondition(expression, columns, sample_path=sample)
@@ -1369,22 +1349,18 @@ def attach_file(
                     (_dump_patterns(patterns), schema_id),
                 )
 
-        conn.execute(
-            "UPDATE inbox_files SET status = ?, match_method = ?, match_confidence = NULL, "
-            "input_schema_id = ? WHERE id = ?",
-            (InboxFileStatus.MATCHED.value, MatchMethod.HUMAN.value, schema_id, file_id),
+        _set_file_claim(
+            conn, file_id, InboxFileStatus.MATCHED, MatchMethod.HUMAN, schema_id
         )
 
-        actor, actor_user_id = _actor(user)
         event_service.record(
             conn,
-            actor=actor,
-            actor_user_id=actor_user_id,
+            user=user,
             verb=EventVerb.MATCHED,
             object_type=EventObjectType.FILE,
             object_id=file_id,
             summary=(
-                f"{_who(user)} matched {file_row['original_filename']} "
+                f"{event_service.actor_name(user)} matched {file_row['original_filename']} "
                 f"to {row['system_name']}"
             ),
             detail={
@@ -1396,8 +1372,7 @@ def attach_file(
         if add_pattern:
             event_service.record(
                 conn,
-                actor=actor,
-                actor_user_id=actor_user_id,
+                user=user,
                 verb=EventVerb.EDITED,
                 object_type=EventObjectType.INPUT_SCHEMA,
                 object_id=schema_id,
@@ -1499,11 +1474,9 @@ def record_match(
     and a card that spins forever is a worse lie than one that says nobody claimed it.
     """
     if schema is not None:
-        conn.execute(
-            "UPDATE inbox_files SET status = ?, match_method = ?, match_confidence = NULL, "
-            "input_schema_id = ? WHERE id = ?",
-            (InboxFileStatus.MATCHED.value, MatchMethod.PATTERN_STRUCTURE.value,
-             schema["id"], file_id),
+        _set_file_claim(
+            conn, file_id, InboxFileStatus.MATCHED, MatchMethod.PATTERN_STRUCTURE,
+            schema["id"],
         )
         return InboxFileStatus.MATCHED.value, MatchMethod.PATTERN_STRUCTURE.value
 

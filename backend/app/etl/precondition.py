@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .errors import StepError
+from .errors import StepError, first_line
 from .importer import SOURCE_TABLE
 
 KEPT_VIEW = "kept"
@@ -25,10 +25,5 @@ def run(con: Any, precondition_sql: str | None) -> int:
         return con.execute(f"SELECT COUNT(*) FROM {KEPT_VIEW}").fetchone()[0]
     except Exception as exc:
         raise StepError(
-            _first_line(exc), payload={"precondition_sql": where}
+            first_line(exc), payload={"precondition_sql": where}
         ) from exc
-
-
-def _first_line(exc: Exception) -> str:
-    text = str(exc).strip()
-    return text.splitlines()[0] if text else exc.__class__.__name__

@@ -70,16 +70,12 @@ def create_job(body: JobCreate, user: dict[str, Any] = Depends(current_user)) ->
             )
         schema_id = row["input_schema_id"]
 
-    try:
-        job = job_service.create(
-            schema_id,
-            input_path=body.input_path,
-            inbox_file_id=body.inbox_file_id,
-            user=user,
-        )
-    except job_service.JobError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-
+    job = job_service.create(
+        schema_id,
+        input_path=body.input_path,
+        inbox_file_id=body.inbox_file_id,
+        user=user,
+    )
     _start(job["id"])
     return JobOut.from_row(job)
 
@@ -88,20 +84,14 @@ def create_job(body: JobCreate, user: dict[str, Any] = Depends(current_user)) ->
 def get_job(job_id: int, _user: dict[str, Any] = Depends(current_user)) -> JobOut:
     """Job plus its whole timeline. This is what the detail view polls while a run is
     in flight, so the live view and the reload view are one code path (§3.12)."""
-    try:
-        row, events = job_service.with_events(job_id)
-    except job_service.JobError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    row, events = job_service.with_events(job_id)
     return JobOut.from_row(row, events)
 
 
 @router.get("/{job_id}/sample", response_model=JobSampleOut)
 def get_sample(job_id: int, _user: dict[str, Any] = Depends(current_user)) -> JobSampleOut:
     """Return the CSV preview generated beside a completed parquet output."""
-    try:
-        job = job_service.get(job_id)
-    except job_service.JobError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    job = job_service.get(job_id)
     if job["status"] != "finished":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -132,13 +122,8 @@ def apply_mapping_fix(
     job_id: int, body: JobMappingFix, user: dict[str, Any] = Depends(current_user)
 ) -> JobOut:
     """Save a validated mapping repair for this job, ready for an explicit resume."""
-    try:
-        overrides.apply_mapping_fix(
-            job_id, body.field_name, body.expression_sql, user=user
-        )
-        row, events = job_service.with_events(job_id)
-    except overrides.OverrideError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    overrides.apply_mapping_fix(job_id, body.field_name, body.expression_sql, user=user)
+    row, events = job_service.with_events(job_id)
     return JobOut.from_row(row, events)
 
 
@@ -150,12 +135,7 @@ def apply_mapping_fix(
 )
 def purge_job_output(job_id: int, user: dict[str, Any] = Depends(current_user)) -> None:
     """Purge generated files while retaining the run and audit trail."""
-    try:
-        job_service.purge_output(job_id, user=user)
-    except job_service.JobError as exc:
-        message = str(exc)
-        code = status.HTTP_404_NOT_FOUND if message.endswith("does not exist") else status.HTTP_409_CONFLICT
-        raise HTTPException(status_code=code, detail=message) from exc
+    job_service.purge_output(job_id, user=user)
 
 
 @router.post("/{job_id}/resume", response_model=JobOut)
@@ -165,10 +145,7 @@ def resume_job(job_id: int, user: dict[str, Any] = Depends(current_user)) -> Job
     Not a rerun: the imported rows are still in this job's `work.duckdb`, so a fix to a
     mapping costs one re-map rather than a fresh read of the file.
     """
-    try:
-        job = job_service.get(job_id)
-    except job_service.JobError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    job = job_service.get(job_id)
     if not job_service.resumable(job):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -184,17 +161,13 @@ def rerun_job(job_id: int, user: dict[str, Any] = Depends(current_user)) -> JobO
     """Run the same file again as a *child* job (§3.11). The child gets its own
     output_dir, so nothing already exported is written over and the lineage is
     walkable."""
-    try:
-        parent = job_service.get(job_id)
-        child = job_service.create(
-            parent["input_schema_id"],
-            input_path=parent["input_path"],
-            inbox_file_id=parent["inbox_file_id"],
-            parent_job_id=job_id,
-            user=user,
-        )
-    except job_service.JobError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-
+    parent = job_service.get(job_id)
+    child = job_service.create(
+        parent["input_schema_id"],
+        input_path=parent["input_path"],
+        inbox_file_id=parent["inbox_file_id"],
+        parent_job_id=job_id,
+        user=user,
+    )
     _start(child["id"])
     return JobOut.from_row(child)

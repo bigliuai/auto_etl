@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { AppShell, PageHead } from '../components/common/AppShell';
 import { StatusPill } from '../components/common/StatusPill';
 import { jobs } from '../lib/api';
+import { errorToast } from '../lib/toast';
 import { useStore } from '../store';
 import type { ApiError, Job, JobSample } from '../lib/types';
 
@@ -61,12 +62,7 @@ export default function OutputDetail() {
       });
       navigate('/output');
     } catch (err) {
-      pushToast({
-        tone: 'error',
-        title: 'Could not remove generated files',
-        lines: [(err as ApiError).detail],
-        sticky: true,
-      });
+      pushToast(errorToast('Could not remove generated files', err));
     } finally {
       setPurging(false);
     }

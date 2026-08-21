@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from .api import api_router
+from .api import api_router, errors
 from .core import config
 from .db import connection
 
@@ -27,6 +27,10 @@ async def lifespan(_: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(title="AutoETL", version="0.1.0", lifespan=lifespan)
+
+    # What a refused request means, registered once for every service exception family
+    # rather than restated in each route's try/except. See api/errors.py.
+    errors.install(app)
 
     # No CORS middleware on purpose: vite.config.ts proxies /api and /ws to :8000,
     # so the SPA is same-origin in dev and the session cookie needs no exemption.

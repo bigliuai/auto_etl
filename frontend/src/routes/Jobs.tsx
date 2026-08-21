@@ -11,8 +11,9 @@ import { StatusPill } from '../components/common/StatusPill';
 import { EmptyState } from '../components/common/EmptyState';
 import { RowSkeleton } from '../components/common/Skeleton';
 import { inbox, jobs } from '../lib/api';
+import { errorToast } from '../lib/toast';
 import { useStore } from '../store';
-import type { ApiError, InboxFile, Job } from '../lib/types';
+import type { InboxFile, Job } from '../lib/types';
 
 const STEPS = ['import', 'precondition', 'map', 'validate', 'export'];
 
@@ -42,8 +43,8 @@ export default function Jobs() {
 
   useEffect(() => {
     void refresh()
-      .catch((err: ApiError) => {
-        pushToast({ tone: 'error', title: 'Could not load jobs', lines: [err.detail], sticky: true });
+      .catch((err: unknown) => {
+        pushToast(errorToast('Could not load jobs', err));
       })
       // Both panels are fed by the one fetch, so one flag clears both skeletons —
       // including on failure, where the toast is the answer and the placeholders
@@ -63,12 +64,7 @@ export default function Jobs() {
         lines: [`Job #${job.id} is ${job.status}.`],
       });
     } catch (err) {
-      pushToast({
-        tone: 'error',
-        title: `Could not start ${file.original_filename}`,
-        lines: [(err as ApiError).detail],
-        sticky: true,
-      });
+      pushToast(errorToast(`Could not start ${file.original_filename}`, err));
     } finally {
       setStarting(null);
     }

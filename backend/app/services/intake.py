@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-from ..core import config
+from ..core import clock, config
 from ..db import connection
 from ..models.enums import EventActor, EventObjectType, EventVerb, InboxFileStatus
 from . import event_service, fingerprint, schema_service
@@ -52,10 +52,6 @@ class InboxFileNotFound(IntakeError):
 
 class TooManyFiles(IntakeError):
     pass
-
-
-def _iso_now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 # ---------------------------------------------------------------- path safety
@@ -140,9 +136,9 @@ def list_dir(raw: str | None) -> dict[str, Any]:
                     "name": entry.name,
                     "path": str(entry),
                     "size_bytes": stat.st_size,
-                    "modified_at": datetime.fromtimestamp(
-                        stat.st_mtime, timezone.utc
-                    ).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "modified_at": clock.iso(
+                        datetime.fromtimestamp(stat.st_mtime, timezone.utc)
+                    ),
                 }
             )
 
@@ -218,7 +214,7 @@ def _add_one(path: Path, user: dict[str, Any] | None) -> tuple[str, dict[str, An
                 path.name,
                 content_hash,
                 size_bytes,
-                _iso_now(),
+                clock.iso_now(),
                 InboxFileStatus.RECEIVED.value,
             ),
         )
@@ -234,12 +230,11 @@ def _add_one(path: Path, user: dict[str, Any] | None) -> tuple[str, dict[str, An
             )
             event_service.record(
                 conn,
-                actor=EventActor.USER if user else EventActor.SYSTEM,
-                actor_user_id=user["id"] if user else None,
+                user=user,
                 verb=EventVerb.CREATED,
                 object_type=EventObjectType.FILE,
                 object_id=file_id,
-                summary=f"{_who(user)} added {path.name} — rejected: {exc}",
+                summary=f"{event_service.actor_name(user)} added {path.name} — rejected: {exc}",
                 detail={"path": str(path), "reason": str(exc)},
             )
             return "rejected", {"path": str(path), "file_id": file_id, "reason": str(exc)}
@@ -261,12 +256,11 @@ def _add_one(path: Path, user: dict[str, Any] | None) -> tuple[str, dict[str, An
 
         event_service.record(
             conn,
-            actor=EventActor.USER if user else EventActor.SYSTEM,
-            actor_user_id=user["id"] if user else None,
+            user=user,
             verb=EventVerb.CREATED,
             object_type=EventObjectType.FILE,
             object_id=file_id,
-            summary=f"{_who(user)} added {path.name} — {fingerprint.describe(fp)}",
+            summary=f"{event_service.actor_name(user)} added {path.name} — {fingerprint.describe(fp)}",
             detail={"path": str(path), "fingerprint": fp},
         )
         if schema is not None:
@@ -300,12 +294,6 @@ def _add_one(path: Path, user: dict[str, Any] | None) -> tuple[str, dict[str, An
         row = dict(conn.execute("SELECT * FROM inbox_files WHERE id = ?", (file_id,)).fetchone())
 
     return "added", row
-
-
-def _who(user: dict[str, Any] | None) -> str:
-    if not user:
-        return "system"
-    return user.get("display_name") or user["email"].split("@", 1)[0]
 
 
 def add(raw_path: str, recursive: bool = False, user: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -379,12 +367,11 @@ def delete(file_id: int, user: dict[str, Any] | None = None) -> None:
         conn.execute("DELETE FROM inbox_files WHERE id = ?", (file_id,))
         event_service.record(
             conn,
-            actor=EventActor.USER if user else EventActor.SYSTEM,
-            actor_user_id=user["id"] if user else None,
+            user=user,
             verb=EventVerb.DELETED,
             object_type=EventObjectType.FILE,
             object_id=file_id,
-            summary=f"{_who(user)} removed {row['original_filename']} from the inbox",
+            summary=f"{event_service.actor_name(user)} removed {row['original_filename']} from the inbox",
             detail={"original_path": row["path"]},
         )
 

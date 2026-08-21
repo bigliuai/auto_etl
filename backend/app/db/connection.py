@@ -197,3 +197,22 @@ def transaction(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
         raise
     finally:
         conn.close()
+
+
+@contextmanager
+def read(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
+    """One connection, closed on the way out, with no transaction around it.
+
+    `transaction`'s read-only sibling. Every caller that only selects was writing the
+    `connect()` / `try` / `finally: conn.close()` triple by hand — a dozen of them —
+    and one forgotten `finally` is a connection leaked for the life of the process.
+
+    Deliberately not `transaction`: SQLite in WAL mode gives a bare connection a
+    consistent read without BEGIN, and wrapping a `GET` in an explicit transaction only
+    adds a lock for the reader to hold.
+    """
+    conn = connect(db_path)
+    try:
+        yield conn
+    finally:
+        conn.close()

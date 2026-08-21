@@ -5,10 +5,22 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { AppShell, PageHead } from '../components/common/AppShell';
 import { StatusPill } from '../components/common/StatusPill';
 import { jobs } from '../lib/api';
+import { errorToast } from '../lib/toast';
 import { useStore } from '../store';
 import type { ApiError, Job } from '../lib/types';
 
 const ACTIVE = new Set(['queued', 'running', 'scheduled']);
+
+/** The error that stopped this run on the field it stopped on — the newest one, since
+ *  a resumed job can fail the same field twice. Read in two places (to seed the repair
+ *  box, and to render the evidence panel), which is why it is a function rather than
+ *  the same three lines written out twice. */
+function lastFailure(job: Job | null) {
+  if (!job?.current_field) return undefined;
+  return [...job.events].reverse().find(
+    (event) => event.kind === 'error' && event.field_name === job.current_field,
+  );
+}
 
 function time(ts: string): string {
   const parsed = new Date(ts);
@@ -45,10 +57,8 @@ export default function JobTimeline() {
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     if (!job?.current_field) return;
-    const failed = [...job.events].reverse().find((event) => (
-      event.kind === 'error' && event.field_name === job.current_field
-    ));
-    const expression = job.mapping_fix?.effective_expression_sql ?? failed?.payload?.expression_sql;
+    const expression =
+      job.mapping_fix?.effective_expression_sql ?? lastFailure(job)?.payload?.expression_sql;
     setFixExpression(typeof expression === 'string' ? expression : '');
   }, [job?.id, job?.current_field]);
   useEffect(() => {
@@ -65,7 +75,7 @@ export default function JobTimeline() {
       pushToast({ tone: 'success', title: `Started rerun #${child.id}` });
       navigate(`/job/${child.id}`);
     } catch (err) {
-      pushToast({ tone: 'error', title: 'Could not rerun this job', lines: [(err as ApiError).detail], sticky: true });
+      pushToast(errorToast('Could not rerun this job', err));
     } finally {
       setBusy(false);
     }
@@ -78,7 +88,7 @@ export default function JobTimeline() {
       await jobs.resume(job.id);
       await load();
     } catch (err) {
-      pushToast({ tone: 'error', title: 'Could not resume this job', lines: [(err as ApiError).detail], sticky: true });
+      pushToast(errorToast('Could not resume this job', err));
     } finally {
       setBusy(false);
     }
@@ -99,20 +109,13 @@ export default function JobTimeline() {
         lines: ['The committed schema was not changed. Resume when ready.'],
       });
     } catch (err) {
-      pushToast({
-        tone: 'error',
-        title: 'Could not save this mapping fix',
-        lines: [(err as ApiError).detail],
-        sticky: true,
-      });
+      pushToast(errorToast('Could not save this mapping fix', err));
     } finally {
       setSavingFix(false);
     }
   };
 
-  const failure = job && [...job.events].reverse().find((event) => (
-    event.kind === 'error' && event.field_name === job.current_field
-  ));
+  const failure = lastFailure(job);
   const offending = Array.isArray(failure?.payload?.offending)
     ? failure.payload.offending.map(String)
     : [];

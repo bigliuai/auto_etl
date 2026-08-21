@@ -41,3 +41,61 @@ export function toColumnName(raw: string): string {
 
 export const COLUMN_NAME_HINT =
   'Column names are SQL identifiers: letters, digits and underscore, not leading with a digit.';
+
+/** DuckDB types offered in both studios' type pickers.
+ *
+ *  One list, because a master field's declared type and a source column's guessed type
+ *  are drawn from the same vocabulary — they were two near-identical arrays that had
+ *  already diverged by a `JSON`. Neither list is a closed set: the server takes any
+ *  DuckDB type name verbatim (§3.7), so `withCurrent` keeps a value the list has never
+ *  heard of selectable instead of silently swapping it for the first option. */
+export const COLUMN_TYPES = [
+  'VARCHAR',
+  'INTEGER',
+  'BIGINT',
+  'DECIMAL(18,2)',
+  'DOUBLE',
+  'BOOLEAN',
+  'DATE',
+  'TIMESTAMP',
+  'JSON',
+] as const;
+
+/** The type list with `current` guaranteed present, so a hand-written type survives
+ *  a render. Both studios did this, one with a spread and one with a Set. */
+export function withCurrent(current: string): string[] {
+  return COLUMN_TYPES.includes(current as (typeof COLUMN_TYPES)[number])
+    ? [...COLUMN_TYPES]
+    : [current, ...COLUMN_TYPES];
+}
+
+/** Normalise a list of named things, and say which names no slugging can rescue.
+ *
+ *  Both studios ran this before saving — blur normalises as you go, but Save can be
+ *  reached without ever leaving the last input, and a name that is empty or leads with
+ *  a digit never normalises at all. Catching it here beats a round trip that comes back
+ *  as one toast listing every rejected field after the whole form is filled in.
+ *
+ *  Returns the normalised list whether or not it is clean: the caller writes it back so
+ *  the person sees what was fixed alongside what still needs fixing. */
+export function normalizeNames<T extends { name: string }>(
+  fields: T[],
+): { named: T[]; illegal: T[] } {
+  const named = fields.map((field) => ({ ...field, name: toColumnName(field.name) }));
+  return { named, illegal: named.filter((field) => !isLegalColumnName(field.name)) };
+}
+
+/** "Rename 2 columns before saving", with the offenders listed and the rule restated.
+ *  `noun` is the only thing the two studios worded differently — fields vs columns. */
+export function renameFirstToast(noun: string, illegal: { name: string }[]) {
+  const count = illegal.length === 1 ? `one ${noun}` : `${illegal.length} ${noun}s`;
+  return {
+    tone: 'error' as const,
+    title: `Rename ${count} before saving`,
+    lines: [
+      illegal.map((field) => field.name.trim() || '(unnamed)').join(', '),
+      COLUMN_NAME_HINT,
+    ],
+    sticky: true,
+  };
+}

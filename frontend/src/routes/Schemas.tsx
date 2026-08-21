@@ -14,8 +14,9 @@ import { EmptyState } from '../components/common/EmptyState';
 import { RowSkeleton } from '../components/common/Skeleton';
 import { StatusPill } from '../components/common/StatusPill';
 import { inbox, schemas as api } from '../lib/api';
+import { errorToast } from '../lib/toast';
 import { useStore } from '../store';
-import type { ApiError, InboxFile, InputSchema, MasterSchema } from '../lib/types';
+import type { InboxFile, InputSchema, MasterSchema } from '../lib/types';
 
 function DraftForm({
   file,
@@ -38,7 +39,7 @@ function DraftForm({
     try {
       onDrafted(await api.fromFile(file.id, vendor, masterId));
     } catch (err) {
-      pushToast({ tone: 'error', title: 'Could not draft', lines: [(err as ApiError).detail], sticky: true });
+      pushToast(errorToast('Could not draft', err));
     } finally {
       setBusy(false);
     }
@@ -144,12 +145,7 @@ export default function Schemas() {
       pushToast({ tone: 'success', title: `Deleted ${name}` });
       await refresh();
     } catch (err) {
-      pushToast({
-        tone: 'error',
-        title: 'Could not delete',
-        lines: [(err as ApiError).detail],
-        sticky: true,
-      });
+      pushToast(errorToast('Could not delete', err));
     } finally {
       setBusy(null);
     }
@@ -161,7 +157,7 @@ export default function Schemas() {
       const master = await api.createMaster({ name: 'new_master', fields: [] });
       navigate(`/schema/${master.id}?type=master&edit=1`);
     } catch (err) {
-      pushToast({ tone: 'error', title: 'Could not create master schema', lines: [(err as ApiError).detail], sticky: true });
+      pushToast(errorToast('Could not create master schema', err));
     } finally {
       setCreatingMaster(false);
     }

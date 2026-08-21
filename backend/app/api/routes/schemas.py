@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from ...models.schemas import (
     CheckRequest,
@@ -33,18 +33,6 @@ from .auth import current_user
 router = APIRouter(prefix="/schemas", tags=["schemas"])
 mappings_router = APIRouter(prefix="/mappings", tags=["schemas"])
 
-
-def _http(exc: schema_service.SchemaError) -> HTTPException:
-    """One mapping, so every schema route agrees on what a refusal means.
-
-    A missing resource is 404, an archived/frozen state is 409, and everything else is
-    a malformed or invalid request. Required mapping gaps are warnings, not errors.
-    """
-    if isinstance(exc, schema_service.NotFound):
-        return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
-    if isinstance(exc, schema_service.NotEditable):
-        return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
-    return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
 # ------------------------------------------------------------- master schemas
@@ -65,12 +53,9 @@ def list_masters(
 def create_master(
     body: MasterSchemaIn, user: dict[str, Any] = Depends(current_user)
 ) -> MasterSchemaOut:
-    try:
-        row = schema_service.create_master(
-            body.name, body.description, [f.model_dump() for f in body.fields], user=user
-        )
-    except schema_service.SchemaError as exc:
-        raise _http(exc) from exc
+    row = schema_service.create_master(
+        body.name, body.description, [f.model_dump() for f in body.fields], user=user
+    )
     return MasterSchemaOut.from_row(row, row["fields"])
 
 
@@ -78,10 +63,7 @@ def create_master(
 def get_master(
     master_id: int, _user: dict[str, Any] = Depends(current_user)
 ) -> MasterSchemaOut:
-    try:
-        row = schema_service.get_master(master_id)
-    except schema_service.SchemaError as exc:
-        raise _http(exc) from exc
+    row = schema_service.get_master(master_id)
     return MasterSchemaOut.from_row(row, row["fields"])
 
 
@@ -92,10 +74,7 @@ def update_master(
     patch = body.model_dump(exclude_unset=True)
     if patch.get("fields") is not None:
         patch["fields"] = [dict(f) for f in patch["fields"]]
-    try:
-        row = schema_service.update_master(master_id, patch, user=user)
-    except schema_service.SchemaError as exc:
-        raise _http(exc) from exc
+    row = schema_service.update_master(master_id, patch, user=user)
     return MasterSchemaOut.from_row(row, row["fields"])
 
 
@@ -104,10 +83,7 @@ def commit_master(
     master_id: int, user: dict[str, Any] = Depends(current_user)
 ) -> MasterSchemaOut:
     """Freeze it. Only committed masters are selectable as a mapping target (§3.6)."""
-    try:
-        row = schema_service.commit_master(master_id, user=user)
-    except schema_service.SchemaError as exc:
-        raise _http(exc) from exc
+    row = schema_service.commit_master(master_id, user=user)
     return MasterSchemaOut.from_row(row, row["fields"])
 
 
@@ -123,20 +99,14 @@ def uncommit_master(
     for the masters that are actually load-bearing. Saving an edit does this implicitly;
     this endpoint is for reverting without editing.
     """
-    try:
-        row = schema_service.uncommit_master(master_id, user=user)
-    except schema_service.SchemaError as exc:
-        raise _http(exc) from exc
+    row = schema_service.uncommit_master(master_id, user=user)
     return MasterSchemaOut.from_row(row, row["fields"])
 
 
 @router.delete("/master/{master_id}", status_code=status.HTTP_204_NO_CONTENT,
                response_class=Response, response_model=None)
 def delete_master(master_id: int, user: dict[str, Any] = Depends(current_user)) -> None:
-    try:
-        schema_service.delete_master(master_id, user=user)
-    except schema_service.SchemaError as exc:
-        raise _http(exc) from exc
+    schema_service.delete_master(master_id, user=user)
 
 
 # -------------------------------------------------------------- input schemas
@@ -160,12 +130,9 @@ def create_input_from_file(
 ) -> InputSchemaOut:
     """Draft an input schema from a file already in the inbox. Deterministic: every
     parse setting comes from that file's fingerprint (§3.5, §3.8)."""
-    try:
-        row = schema_service.create_input_from_file(
-            body.file_id, body.vendor, body.master_schema_id, user=user
-        )
-    except schema_service.SchemaError as exc:
-        raise _http(exc) from exc
+    row = schema_service.create_input_from_file(
+        body.file_id, body.vendor, body.master_schema_id, user=user
+    )
     return InputSchemaOut.from_row(row, row["fields"], row["mappings"])
 
 
@@ -173,10 +140,7 @@ def create_input_from_file(
 def get_input(
     schema_id: int, _user: dict[str, Any] = Depends(current_user)
 ) -> InputSchemaOut:
-    try:
-        row = schema_service.get_input(schema_id)
-    except schema_service.SchemaError as exc:
-        raise _http(exc) from exc
+    row = schema_service.get_input(schema_id)
     return InputSchemaOut.from_row(row, row["fields"], row["mappings"])
 
 
@@ -184,15 +148,12 @@ def get_input(
 def update_input(
     schema_id: int, body: InputSchemaPatch, user: dict[str, Any] = Depends(current_user)
 ) -> InputSchemaOut:
-    try:
-        patch = body.model_dump(exclude_unset=True)
-        if patch.get("fields") is not None:
-            patch["fields"] = [dict(field) for field in patch["fields"]]
-        row = schema_service.update_input(
-            schema_id, patch, user=user
-        )
-    except schema_service.SchemaError as exc:
-        raise _http(exc) from exc
+    patch = body.model_dump(exclude_unset=True)
+    if patch.get("fields") is not None:
+        patch["fields"] = [dict(field) for field in patch["fields"]]
+    row = schema_service.update_input(
+        schema_id, patch, user=user
+    )
     return InputSchemaOut.from_row(row, row["fields"], row["mappings"])
 
 
@@ -205,12 +166,9 @@ def set_mapping(
 ) -> InputSchemaOut:
     """Save one grid cell. Returns the whole schema because saving a mapping changes
     the commit gate, and the Studio's commit button reads it."""
-    try:
-        row = schema_service.set_mapping(
-            schema_id, master_field_id, body.model_dump(exclude_unset=True), user=user
-        )
-    except schema_service.SchemaError as exc:
-        raise _http(exc) from exc
+    row = schema_service.set_mapping(
+        schema_id, master_field_id, body.model_dump(exclude_unset=True), user=user
+    )
     return InputSchemaOut.from_row(row, row["fields"], row["mappings"])
 
 
@@ -219,10 +177,7 @@ def commit_gate(
     schema_id: int, _user: dict[str, Any] = Depends(current_user)
 ) -> dict[str, Any]:
     """Required mapping gaps to show as warnings. Commit remains available."""
-    try:
-        blocking = schema_service.commit_gate(schema_id)
-    except schema_service.SchemaError as exc:
-        raise _http(exc) from exc
+    blocking = schema_service.commit_gate(schema_id)
     return {"can_commit": True, "blocking": blocking}
 
 
@@ -231,20 +186,14 @@ def commit_input(
     schema_id: int, user: dict[str, Any] = Depends(current_user)
 ) -> InputSchemaOut:
     """Gate, version, `system_name` — after this the matcher can match against it."""
-    try:
-        row = schema_service.commit_input(schema_id, user=user)
-    except schema_service.SchemaError as exc:
-        raise _http(exc) from exc
+    row = schema_service.commit_input(schema_id, user=user)
     return InputSchemaOut.from_row(row, row["fields"], row["mappings"])
 
 
 @router.delete("/input/{schema_id}", status_code=status.HTTP_204_NO_CONTENT,
                response_class=Response, response_model=None)
 def delete_input(schema_id: int, user: dict[str, Any] = Depends(current_user)) -> None:
-    try:
-        schema_service.delete_input(schema_id, user=user)
-    except schema_service.SchemaError as exc:
-        raise _http(exc) from exc
+    schema_service.delete_input(schema_id, user=user)
 
 
 # --------------------------------------------------------------------- checks
@@ -254,8 +203,5 @@ def delete_input(schema_id: int, user: dict[str, Any] = Depends(current_user)) -
 def check(body: CheckRequest, _user: dict[str, Any] = Depends(current_user)) -> CheckResponse:
     """Syntax-check one expression, and when the schema has a sample file, evaluate it
     over row 1 (§4). Stores nothing — the Studio calls this while you type."""
-    try:
-        result = schema_service.check(body.input_schema_id, body.expression, body.kind)
-    except schema_service.SchemaError as exc:
-        raise _http(exc) from exc
+    result = schema_service.check(body.input_schema_id, body.expression, body.kind)
     return CheckResponse(ok=result.ok, error=result.error, preview=result.preview)

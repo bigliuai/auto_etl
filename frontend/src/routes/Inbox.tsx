@@ -17,8 +17,9 @@ import { FilePicker } from '../components/inbox/FilePicker';
 import { AppShell, PageHead, STAGES } from '../components/common/AppShell';
 import { StatusPill } from '../components/common/StatusPill';
 import { inbox, schemas as schemaApi } from '../lib/api';
+import { errorToast } from '../lib/toast';
 import { useStore } from '../store';
-import type { ApiError, InboxFile, InputSchema } from '../lib/types';
+import type { InboxFile, InputSchema } from '../lib/types';
 
 export default function Inbox() {
   const loadFeed = useStore((s) => s.loadFeed);
@@ -62,7 +63,7 @@ export default function Inbox() {
       pushToast({ tone: 'success', title: `Removed ${file.original_filename} from inbox` });
       await refresh();
     } catch (err) {
-      pushToast({ tone: 'error', title: 'Could not remove file', lines: [(err as ApiError).detail], sticky: true });
+      pushToast(errorToast('Could not remove file', err));
     } finally {
       setDeleting(null);
     }

@@ -64,6 +64,20 @@ def _sample_source(sample_path: Path, columns: list[str]) -> str:
     )
 
 
+def _rejected(expression: str) -> CheckResult | None:
+    """What disqualifies an expression before DuckDB ever sees it, or None.
+
+    §3.10: an expression, never a statement. The engine wraps it as `<expr> AS
+    <field>`, so a `;` here would let one mapping smuggle in a second statement. Both
+    checkers apply the same two rules, and applied them as their own copies.
+    """
+    if not expression:
+        return CheckResult(ok=False, error="expression is empty")
+    if ";" in expression:
+        return CheckResult(ok=False, error="expression may not contain ';'")
+    return None
+
+
 def check_expression(
     expression: str,
     columns: list[str],
@@ -77,13 +91,8 @@ def check_expression(
     1985-03-14 from 03141985", which is the question a human actually has.
     """
     expr = (expression or "").strip()
-    if not expr:
-        return CheckResult(ok=False, error="expression is empty")
-
-    # §3.10: an expression, never a statement. The engine wraps it as `<expr> AS
-    # <field>`, so a `;` here would let one mapping smuggle in a second statement.
-    if ";" in expr:
-        return CheckResult(ok=False, error="expression may not contain ';'")
+    if (rejected := _rejected(expr)) is not None:
+        return rejected
 
     import duckdb
 
@@ -116,12 +125,13 @@ def check_precondition(
 ) -> CheckResult:
     """§3.8's `precondition_sql` — a bare WHERE expression, so it is checked in WHERE
     position rather than SELECT position. `paid_amt > 0` binds either way, but
-    `status_cd IN ('A','B')` returning a BOOLEAN only means something here."""
+    `status_cd IN ('A','B')` returning a BOOLEAN only means something here.
+
+    No preview: a WHERE clause has no value to show, only a verdict.
+    """
     expr = (expression or "").strip()
-    if not expr:
-        return CheckResult(ok=False, error="expression is empty")
-    if ";" in expr:
-        return CheckResult(ok=False, error="expression may not contain ';'")
+    if (rejected := _rejected(expr)) is not None:
+        return rejected
 
     import duckdb
 

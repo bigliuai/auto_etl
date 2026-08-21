@@ -17,6 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
+from ..core import clock
 from ..db import connection
 from ..models.enums import EventActor, EventObjectType, EventVerb, JobEventKind, JobStatus, Step
 from ..services import event_service, job_service
@@ -44,7 +45,7 @@ def run(job_id: int) -> dict[str, Any]:
     output_dir = Path(job["output_dir"])
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    started = job["started_at"] or job_service._iso_now()
+    started = job["started_at"] or clock.iso_now()
     job_service.update(job_id, status=JobStatus.RUNNING.value, started_at=started,
                        error_summary=None)
 
@@ -199,7 +200,7 @@ def _handle_failure(job_id: int, step: Step, exc: errors.StepError) -> dict[str,
         current_step=step.value,
         current_field=exc.field,
         error_summary=summary,
-        finished_at=job_service._iso_now(),
+        finished_at=clock.iso_now(),
     )
     with connection.transaction() as conn:
         event_service.record(
@@ -220,7 +221,7 @@ def _finish(job_id: int, job: dict[str, Any], schema: dict[str, Any]) -> dict[st
         status=JobStatus.FINISHED.value,
         current_step=None,
         current_field=None,
-        finished_at=job_service._iso_now(),
+        finished_at=clock.iso_now(),
     )
     done = job_service.get(job_id)
     with connection.transaction() as conn:
