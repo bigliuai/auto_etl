@@ -306,7 +306,7 @@ CREATE UNIQUE INDEX ux_inbox_hash ON inbox_files(content_hash);
 | `path` | `'/data/inbox/acme_claims_0817.txt'` | Absolute, wherever the user pointed the picker. Nothing is copied there and nothing is ever moved away — the row references a file the system does not own |
 | `content_hash` | `'9f86d081884c7d65…'` | sha256 of file bytes. UNIQUE ⇒ re-adding the same bytes is caught at insert. A single-file add writes `status='duplicate'` instead, and that card offers **Run anyway**, which starts a fresh job against the existing row — the same file, a second run. A folder add counts the collision and skips it, so pointing at the same folder next week ingests only what is new |
 | `size_bytes` | `1048576` | |
-| `fingerprint_json` | `{"ext":"txt","delimiter":"\t","ncols":42,"has_header":true,"row_width":null,"encoding":"utf-8","header_hash":"a13f…","first_row_len":318}` | The deterministic sniff of the first KB. `header_hash` is the normalized (lowercased, sorted) column-name set — the **structure** factor of the matcher's three-factor check, and `ext` derives the **format** factor |
+| `fingerprint_json` | `{"ext":"txt","delimiter":"\t","ncols":42,"has_header":true,"row_width":null,"encoding":"utf-8","header_hash":"a13f…","first_row_len":318}` | The deterministic sniff of the first KB. `header_hash` is the normalized (lowercased, sorted) column-name set, hashed together with the layout the file has to be read under — the delimiter for delimited text, `parquet` for parquet. It is the **structure** factor of the matcher's three-factor check, and `ext` derives the **format** factor. The layout belongs in the hash because column names alone do not say how to get the columns back out of the file: a pipe extract and a comma one with identical headers are two structures, and reading either with the other's settings yields a single column of garbage |
 | `sample_path` | `'/data/samples/17_head.txt'` | Written into the sandbox-readable `/data/samples`, which is the *only* input path the OpenShell policy (§5) grants the agent |
 | `status` | `'matched'` | `received` → `fingerprinted` → then one of `matched` (exactly one committed schema agreed on both pattern and structure) / `drafting` (triage said no match, schema-draft running) / `needs_review` (draft ready, awaiting human) / `duplicate` / `rejected` (unreadable, zero rows) |
 | `match_method` | `'pattern+structure'` | `pattern+structure` = deterministic, no LLM involved. `agent` = triage sub-agent resolved an ambiguous case. `human` = resolved from the feed card |
@@ -401,7 +401,7 @@ CREATE TABLE input_schemas (
   row_width             INTEGER,                -- fixed only
   ncols                 INTEGER,                -- csv/parquet
   structure_fingerprint TEXT,                   -- header_hash or width signature
-  filename_pattern      TEXT,                   -- regex, matcher's first factor
+  filename_patterns_json TEXT,                  -- {"patterns": [regex, ...]}, matcher's first factor
   precondition_sql      TEXT,                   -- bare WHERE expression
   autonomy_override     TEXT,                   -- NULL | 'manual' | 'review' | 'auto:N'
   source_file_id        INTEGER REFERENCES inbox_files(id) ON DELETE SET NULL,
@@ -420,7 +420,7 @@ CREATE TABLE input_schemas (
 | `master_schema_id` | INTEGER | `3` | FK → `master_schemas`. `RESTRICT`: a master with input schemas pointing at it can't be deleted |
 | `version` | INTEGER | `3` | Bumped per the rule below |
 | `status` | TEXT | `'committed'` | `draft` (Schema Studio work-in-progress; saved partial state re-renders as an in-progress feed card) → `committed` (the matcher will match against it, jobs may run it) → `archived` (superseded by a higher version; retained because old jobs reference it) |
-| `file_format` | TEXT | `'csv'` | `csv` (any delimited text), `parquet`, `fixed` (fixed-width). The matcher's **format** factor: parquet and CSV of one feed share a header hash, so without this a loose `filename_pattern` lets a .parquet match a csv schema and IMPORT hands a binary file to `read_csv` |
+| `file_format` | TEXT | `'csv'` | `csv` (any delimited text), `parquet`, `fixed` (fixed-width). The matcher's **format** factor. It is now a second line of defence rather than the only one — the header hash covers the read layout, so a parquet feed and a CSV feed of the same columns already differ structurally — but it stays because a loose pattern plus a binary file handed to `read_csv` is a failure worth two independent checks |
 | `delimiter` | TEXT | `','`, `'\|'`, `'\t'` | Stored as the literal character. NULL for parquet/fixed. **This is the field the sabotaged demo file gets wrong** — metadata says `\|`, file is TAB — and the field `fix-it` patches on attempt 1 (§2.3) |
 | `quote_char` | TEXT | `'"'`, `NULL` | Passed to `read_csv` |
 | `has_header` | INTEGER | `1` | Whether row 1 is names, not data |
@@ -428,11 +428,13 @@ CREATE TABLE input_schemas (
 | `encoding` | TEXT | `'utf-8'`, `'latin-1'` | `latin-1` is the realistic failure mode for legacy vendor extracts and a legitimate second thing `fix-it` can patch |
 | `row_width` | INTEGER | `318` / `NULL` | Total record length; non-null iff `file_format='fixed'` |
 | `ncols` | INTEGER | `42` / `NULL` | Column count; non-null for csv/parquet. Feeds `system_name` and the versioning tuple |
-| `structure_fingerprint` | TEXT | `'hdr:a13f8c2e'` or `'fw:318'` | Normalized header-set hash (csv/parquet) or width signature (fixed). The matcher's **structural** factor, and the third element of the versioning tuple — a vendor that changes its column set gets a genuinely new lineage, not a version bump |
-| `filename_pattern` | TEXT | `'^acme_claims_\d{4}\.txt$'` | Regex, agent-suggested with a live tester in the UI. The matcher's **naming** factor. All three factors must agree for a deterministic match |
+| `structure_fingerprint` | TEXT | `'hdr:a13f8c2e'` or `'fw:318'` | Normalized header-set-and-layout hash (csv/parquet) or width signature (fixed). The matcher's **structural** factor, and the third element of the versioning tuple — a vendor that changes its column set, its delimiter, or its format gets a genuinely new lineage, not a version bump. Each of those changes how the file must be read, and two schemas that read files differently have to be able to be live at once |
+| `filename_patterns_json` | TEXT | `{"patterns": ["^acme_claims_\d+\.csv$", "^acme_claims_\d+-\d+-\d+\.csv$"]}` | A **list** of regexes, agent-suggested with a live tester in the UI. The matcher's **naming** factor: a file matches the schema when *any* pattern matches. All three factors must agree for a deterministic match. A list rather than one regex because one feed answers to several names over its life — a vendor renames `acme_claims_0817.csv` to `acme_claims_2026-08-21.csv` and both conventions run in parallel for a while. Widening one regex by alternation says the same thing far less legibly, and cannot be edited a line at a time. A committed schema may not have the list emptied: it would stay live and claim nothing |
 | `precondition_sql` | TEXT | `"status_cd <> 'VOID' AND paid_amt > 0"` | A bare WHERE expression (no `WHERE` keyword) over *input* field names, applied as a filtered view. Syntax-checked through DuckDB before it can be saved |
 | `autonomy_override` | TEXT | `'auto:2'`, `'review'`, `NULL` | Per-schema policy. `auto:N` encodes mode and budget in one token; parsed at job creation into `jobs.autonomy_mode` + `jobs.retry_budget`. NULL ⇒ inherit global |
 | `source_file_id` | INTEGER | `17` | Which dropped file the draft was generated from — the sample the Studio's left panel renders, and the provenance line for "where did this schema come from" |
+
+**Teaching a schema a name (§3.5's `match_method='human'`).** A file whose structure a committed schema already reads, but whose name no pattern recognises, is attached by hand from the Ingest list or the Schemas queue. The structural factor is still required — a human may correct a name, never declare that a pipe file is readable by a comma schema — and attaching optionally appends the file's generalised name to `filename_patterns_json`, after which the same commit-time rematch that runs on commit sweeps up everything else waiting under that convention. Appending a pattern does **not** send a committed schema back to draft: it changes which files the schema claims, not how any file is read, and a revert would un-claim every file the schema already handles. Only a value that actually changes *how a file is read* — delimiter, encoding, header, format — does that.
 
 **Versioning rule on commit.** Look up committed rows matching `(vendor, master_schema_id, structure_fingerprint)`. If any exist, `version = MAX(version) + 1` and the previous holder moves to `status='archived'`; otherwise `version = 1`. Then `system_name` is generated. The 4-column `UNIQUE` makes a concurrent double-commit fail loudly rather than mint two `v3`s.
 
@@ -724,7 +726,7 @@ Four things beyond a straight expansion of v3 §3, each because §2/§4/§5 of *
 - **`default_settings`** — §2.1's global autonomy dial had no home.
 - **`ai_interventions.outcome='proposed'` + `applied_by`** — §5's review-first mode writes proposals that wait for a human click. Folding this into `outcome` rather than adding a `proposals` table keeps one row per attempt, so the budget query stays a single `COUNT`.
 
-Plus the columns the prose already relies on: `structure_fingerprint`, `filename_pattern`, and `file_format` (the matcher's three-factor match), `rows_kept` (the precondition count the timeline prints), `job_events.seq` (sub-second ordering), `mappings.waived` (the commit gate), and `error_class` (the third component of the issue key).
+Plus the columns the prose already relies on: `structure_fingerprint`, `filename_patterns_json`, and `file_format` (the matcher's three-factor match), `rows_kept` (the precondition count the timeline prints), `job_events.seq` (sub-second ordering), `mappings.waived` (the commit gate), and `error_class` (the third component of the issue key).
 
 ---
 
@@ -765,7 +767,7 @@ One entry point. `POST /inbox/add {path, recursive?}` stats the path and registe
 
 The path itself comes from `GET /fs/list`, which enumerates the server's own directories for §2.1's picker. That indirection is not decoration: a browser will not hand JavaScript a real filesystem path, so a drag-and-drop upload can only supply bytes — which on a single-box deployment means copying a file from the GB10 to itself. Having the server enumerate its own disk is what makes "no copies" achievable at all, and it is why `/fs/list` shares `/inbox/add`'s `INGEST_ROOTS` bound rather than browsing the whole machine.
 
-Then, per file: fingerprint (extension, first-KB sniff of delimiter/width, header row, column count) → test against every committed schema's `filename_pattern`, structural metadata, **and** `file_format` (all three must agree — this is your "confirm the file really matches" check) → exactly one match ⇒ create job per that schema's autonomy mode; zero or ambiguous matches ⇒ invoke draft agent ⇒ `schema_draft` card. One file, one job, always — a folder of 20 files is 20 independent jobs, so one bad file can't take the other 19 down with it.
+Then, per file: fingerprint (extension, first-KB sniff of delimiter/width, header row, column count) → test against every committed schema's `filename_patterns_json` (any one may match), structural metadata, **and** `file_format` (all three must agree — this is your "confirm the file really matches" check) → exactly one match ⇒ create job per that schema's autonomy mode; zero or ambiguous matches ⇒ invoke draft agent ⇒ `schema_draft` card. One file, one job, always — a folder of 20 files is 20 independent jobs, so one bad file can't take the other 19 down with it.
 
 `ux_inbox_hash` makes re-adding idempotent: point at the same folder next week and only the new files are ingested. A collision from a single-file add surfaces the duplicate card with **Run anyway**; from a folder add it is counted and skipped, and the response is `{created, skipped}`.
 
@@ -789,7 +791,7 @@ Three tasks cross the bridge:
 
 **`triage`** — new unmatched file. Context: fingerprint + committed schema summaries. Proposal: `{match: schema_id | null, confidence}`. (Intake only invokes this when deterministic matching is ambiguous.)
 
-**`draft_schema`** — Context: file head (~100 lines), fingerprint, list of committed master schemas (names + fields + descriptions). Proposal: strict JSON — metadata, fields, filename_pattern, chosen master, mappings with per-item confidence. The backend validates every expression through DuckDB before accepting; any that fail syntax get demoted to `confidence: low` with a `TODO` expression rather than silently broken SQL.
+**`draft_schema`** — Context: file head (~100 lines), fingerprint, list of committed master schemas (names + fields + descriptions). Proposal: strict JSON — metadata, fields, filename_patterns (a list, though a draft agent will usually propose one), chosen master, mappings with per-item confidence. The backend validates every expression through DuckDB before accepting; any that fail syntax get demoted to `confidence: low` with a `TODO` expression rather than silently broken SQL.
 
 **`fix_issue`** — Context: issue key, error excerpt, current metadata/mapping, ≤5 offending output values, the raw input values behind them, sample rows. Proposal: `{target_type, target_id, new_value, rationale}`. The backend applies it (per autonomy policy), logs an `ai_interventions` row + `ai_fix` job event, and re-runs the failed step only.
 
