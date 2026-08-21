@@ -265,3 +265,71 @@ CREATE TABLE IF NOT EXISTS mappings (
 );
 
 CREATE INDEX IF NOT EXISTS ix_mappings_schema ON mappings(input_schema_id);
+
+
+-- jobs (§3.11) — one row per execution attempt.
+--
+-- The policy columns are resolved values, not pointers: `autonomy_mode` and
+-- `retry_budget` are copied at creation from job > schema > global, so turning the dial
+-- mid-demo cannot retroactively rewrite what a finished job was allowed to do.
+--
+-- Three row counters rather than two, because "where did my rows go" is the first
+-- question anyone asks and PRECONDITION is usually the answer.
+--
+-- `current_step` is persisted for Resume: an interrupted job re-enters at the step that
+-- failed rather than starting over, which matters when IMPORT read 12,003 rows and
+-- VALIDATE is the thing that needs another go.
+CREATE TABLE IF NOT EXISTS jobs (
+  id              INTEGER PRIMARY KEY,
+  input_schema_id INTEGER NOT NULL REFERENCES input_schemas(id) ON DELETE RESTRICT,
+  inbox_file_id   INTEGER REFERENCES inbox_files(id) ON DELETE SET NULL,
+  parent_job_id   INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
+  input_path      TEXT    NOT NULL,          -- snapshotted; the inbox row may go away
+  output_dir      TEXT    NOT NULL,          -- <runs_root>/<job_id>, created at start
+  status          TEXT    NOT NULL CHECK (status IN
+                    ('scheduled','queued','running','paused',
+                     'interrupted','finished','failed','cancelled')),
+  current_step    TEXT    CHECK (current_step IS NULL OR current_step IN
+                    ('import','precondition','map','validate','export')),
+  current_field   TEXT,                      -- master field name during map/validate
+  autonomy_mode   TEXT    NOT NULL CHECK (autonomy_mode IN ('manual','review','auto')),
+  retry_budget    INTEGER NOT NULL DEFAULT 1,   -- per issue key; 0 = no AI
+  rows_in         INTEGER,                   -- post-import
+  rows_kept       INTEGER,                   -- post-precondition
+  rows_out        INTEGER,                   -- exported
+  error_summary   TEXT,                      -- one sentence for the interrupted card
+  scheduled_for   TEXT,
+  started_at      TEXT,
+  finished_at     TEXT,
+  created_by      INTEGER REFERENCES users(id),
+  created_at      TEXT    NOT NULL
+);
+
+-- The Inbox's "recent runs" and the file's own history both read this way.
+CREATE INDEX IF NOT EXISTS ix_jobs_recent ON jobs(created_at DESC);
+CREATE INDEX IF NOT EXISTS ix_jobs_file   ON jobs(inbox_file_id, created_at DESC);
+
+
+-- job_events (§3.12) — the append-only log one run renders from.
+--
+-- `seq` is explicit because two events inside the same second are the norm at DuckDB
+-- speed, and ORDER BY ts would render them scrambled. `message` is composed at write
+-- time: the timeline prints it verbatim, so the wording lives with the code that knows
+-- what happened rather than in a formatter three layers away.
+CREATE TABLE IF NOT EXISTS job_events (
+  id           INTEGER PRIMARY KEY,
+  job_id       INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  seq          INTEGER NOT NULL,             -- 1-based, monotonic within job
+  ts           TEXT    NOT NULL,
+  kind         TEXT    NOT NULL CHECK (kind IN
+                 ('step_start','step_ok','error','ai_proposal','ai_fix',
+                  'human_fix','pause','resume','interrupt','export','info')),
+  step         TEXT    CHECK (step IS NULL OR step IN
+                 ('import','precondition','map','validate','export')),
+  field_name   TEXT,
+  message      TEXT    NOT NULL,
+  payload_json TEXT,
+  UNIQUE (job_id, seq)
+);
+
+CREATE INDEX IF NOT EXISTS ix_job_events_job ON job_events(job_id, seq);

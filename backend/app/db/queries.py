@@ -92,3 +92,26 @@ SELECT m.id, m.input_schema_id, mf.id AS master_field_id, mf.name AS master_fiel
  WHERE mf.master_schema_id = :master_schema_id
  ORDER BY mf.ord
 """
+
+# What the ETL engine reads to build one run: every output column of the target master,
+# with the expression that fills it and the rules VALIDATE checks it against. Ordered by
+# `ord` because that ordering *is* the exported column order (§3.7).
+#
+# LEFT JOIN from `master_fields` for the same reason the Studio grid does: a field with
+# no mapping row still has to appear, as `NULL AS <field>`, or the output shape would
+# change from vendor to vendor.
+ENGINE_COLUMNS = """
+SELECT mf.id   AS master_field_id,
+       mf.name AS name,
+       mf.ord  AS ord,
+       mf.dtype,
+       mf.regex,
+       mf.required,
+       m.expression_sql
+  FROM master_fields mf
+  LEFT JOIN mappings m
+    ON m.master_field_id = mf.id
+   AND m.input_schema_id = :input_schema_id
+ WHERE mf.master_schema_id = :master_schema_id
+ ORDER BY mf.ord
+"""
