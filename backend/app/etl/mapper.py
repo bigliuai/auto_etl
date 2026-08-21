@@ -61,8 +61,16 @@ def run(con: Any, mappings: list[dict[str, Any]]) -> int:
     try:
         con.execute(f"CREATE OR REPLACE TABLE {MAPPED_TABLE} AS {select}")
     except Exception as exc:
+        field = _blame(con, mappings, exc)
+        failed = next((mapping for mapping in mappings if mapping["name"] == field), None)
         raise StepError(
-            _first_line(exc), field=_blame(con, mappings, exc), payload={"sql": select}
+            _first_line(exc),
+            field=field,
+            payload={
+                "sql": select,
+                "expression_sql": failed.get("expression_sql") if failed else None,
+                "dtype": failed.get("dtype") if failed else None,
+            },
         ) from exc
     return con.execute(f"SELECT COUNT(*) FROM {MAPPED_TABLE}").fetchone()[0]
 

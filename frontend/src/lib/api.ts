@@ -3,22 +3,7 @@
 // Same-origin in dev via the vite proxy, so `credentials: 'include'` is belt-and-braces
 // rather than load-bearing — it matters the moment the SPA is served from anywhere else.
 
-import type {
-  AddResult,
-  ApiError,
-  CheckResult,
-  Confidence,
-  DirListing,
-  FeedPage,
-  GateResult,
-  InboxFile,
-  InputSchema,
-  InputFieldInput,
-  MasterFieldInput,
-  MasterSchema,
-  SchemaStatus,
-  User,
-} from './types';
+import type { AddResult, ApiError, CheckResult, Confidence, DirListing, FeedPage, GateResult, InboxFile, InputFieldInput, InputSchema, Job, JobSample, MasterFieldInput, MasterSchema, SchemaStatus, User } from './types';
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -179,4 +164,34 @@ export const schemas = {
       method: 'POST',
       body: JSON.stringify({ expression, input_schema_id, kind }),
     }),
+};
+
+
+/** Jobs (§3.11, §4). A run happens on the server's own thread, so `create` returns a
+ *  queued row and the caller watches it move; there is no long-held request to lose. */
+export const jobs = {
+  list: (limit = 50) => request<Job[]>(`/jobs?limit=${limit}`),
+
+  /** Job plus its whole timeline — what the open card polls while a run is in flight. */
+  get: (id: number) => request<Job>(`/jobs/${id}`),
+
+  /** The exporter's capped CSV preview, available once a run has finished. */
+  sample: (id: number) => request<JobSample>(`/jobs/${id}/sample`),
+
+  /** Remove only the generated artifacts; the job record and timeline remain. */
+  purgeOutput: (id: number) => request<void>(`/jobs/${id}/output`, { method: 'DELETE' }),
+
+  /** The schema is optional: a matched file already carries the one that reads it. */
+  run: (body: { inbox_file_id?: number; input_schema_id?: number; input_path?: string }) =>
+    request<Job>('/jobs', { method: 'POST', body: JSON.stringify(body) }),
+
+  /** Continue from the step that failed — the imported rows are still in work.duckdb. */
+  resume: (id: number) => request<Job>(`/jobs/${id}/resume`, { method: 'POST' }),
+
+  /** Store a human repair on this run only; the committed schema is left unchanged. */
+  fixMapping: (id: number, body: { field_name: string; expression_sql: string }) =>
+    request<Job>(`/jobs/${id}/mapping-fix`, { method: 'POST', body: JSON.stringify(body) }),
+
+  /** A fresh child job with its own output dir; nothing exported is written over. */
+  rerun: (id: number) => request<Job>(`/jobs/${id}/rerun`, { method: 'POST' }),
 };

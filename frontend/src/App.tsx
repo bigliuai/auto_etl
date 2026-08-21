@@ -9,7 +9,9 @@ import { useEffect, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Inbox from './routes/Inbox';
 import Jobs from './routes/Jobs';
+import JobTimeline from './routes/JobTimeline';
 import Output from './routes/Output';
+import OutputDetail from './routes/OutputDetail';
 import SchemaStudio from './routes/SchemaStudio';
 import Schemas from './routes/Schemas';
 import { Toaster } from './components/common/Toaster';
@@ -53,7 +55,9 @@ export default function App() {
         <Route path="/schemas" element={<RequireAuth><Schemas /></RequireAuth>} />
         <Route path="/schema/:id" element={<RequireAuth><SchemaStudio /></RequireAuth>} />
         <Route path="/jobs" element={<RequireAuth><Jobs /></RequireAuth>} />
+        <Route path="/job/:id" element={<RequireAuth><JobTimeline /></RequireAuth>} />
         <Route path="/output" element={<RequireAuth><Output /></RequireAuth>} />
+        <Route path="/output/:id" element={<RequireAuth><OutputDetail /></RequireAuth>} />
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

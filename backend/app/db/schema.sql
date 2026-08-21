@@ -301,6 +301,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   scheduled_for   TEXT,
   started_at      TEXT,
   finished_at     TEXT,
+  output_purged_at TEXT,                    -- job history remains after generated files go
   created_by      INTEGER REFERENCES users(id),
   created_at      TEXT    NOT NULL
 );
@@ -333,3 +334,23 @@ CREATE TABLE IF NOT EXISTS job_events (
 );
 
 CREATE INDEX IF NOT EXISTS ix_job_events_job ON job_events(job_id, seq);
+
+
+-- job_overrides (§3.13) — an effective value for this run only.
+--
+-- The committed input schema is a reusable contract. A repair is evidence that one
+-- run needed a different expression, not permission to rewrite that contract. The
+-- generic target vocabulary leaves room for metadata/precondition repairs later; this
+-- slice writes mapping targets as `mappings.<master_field_id>`.
+CREATE TABLE IF NOT EXISTS job_overrides (
+  id          INTEGER PRIMARY KEY,
+  job_id      INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  target_type TEXT    NOT NULL CHECK (target_type IN ('metadata','mapping','precondition')),
+  target_id   TEXT    NOT NULL,
+  value       TEXT,
+  source      TEXT    NOT NULL CHECK (source IN ('agent','user')),
+  created_at  TEXT    NOT NULL,
+  UNIQUE (job_id, target_type, target_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_job_overrides_job ON job_overrides(job_id, target_type);

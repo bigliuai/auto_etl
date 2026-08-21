@@ -204,13 +204,18 @@ def test_resume_re_enters_at_the_step_that_failed(
     interrupted = engine.run(job["id"])
     assert interrupted["current_step"] == Step.VALIDATE.value
 
-    # A human fixes the mapping the way the Studio would, then resumes.
-    for mapping in schema_service.get_input(schema["id"])["mappings"]:
-        if mapping["master_field_name"] == "dob":
-            schema_service.set_mapping(
-                schema["id"], mapping["master_field_id"],
-                {"expression_sql": "strptime(dob, '%m%d%Y')::DATE::VARCHAR"}, user=user,
-            )
+    # The repair belongs to this run, not the committed input schema. The next file
+    # starts from the original mapping and needs its own reviewed fix if it needs one.
+    from app.services import overrides
+
+    overrides.apply_mapping_fix(
+        job["id"], "dob", "strptime(dob, '%m%d%Y')::DATE::VARCHAR", user=user,
+    )
+    committed_dob = next(
+        mapping for mapping in schema_service.get_input(schema["id"])["mappings"]
+        if mapping["master_field_name"] == "dob"
+    )
+    assert committed_dob["expression_sql"] == EXPRESSIONS["dob"]
 
     resumed = engine.run(job["id"])
 

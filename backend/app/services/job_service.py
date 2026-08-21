@@ -33,6 +33,13 @@ from . import event_service
 DEFAULT_AUTONOMY = AutonomyMode.REVIEW
 DEFAULT_RETRY_BUDGET = 1
 
+# These are the only filesystem artefacts a completed job owns. Keeping this explicit
+# avoids treating a corrupted `output_dir` database value as permission to empty a
+# directory, and preserves any future, user-supplied notes in the run folder.
+PURGE_ARTIFACTS = (
+    "output.parquet", "sample.csv", "work.duckdb", "work.duckdb.wal", "run.log",
+)
+
 
 class JobError(Exception):
     """Refused before anything ran."""
@@ -202,6 +209,20 @@ def run_context(job_id: int) -> dict[str, Any]:
                  "master_schema_id": schema["master_schema_id"]},
             )
         ]
+        # Repairs are run-scoped. Applying them here, rather than updating `mappings`,
+        # is the point of the recovery model: the next vendor file still starts from
+        # the committed schema and has to earn its own repair.
+        overrides = {
+            row["target_id"]: row["value"]
+            for row in conn.execute(
+                "SELECT target_id, value FROM job_overrides WHERE job_id = ? AND target_type = 'mapping'",
+                (job_id,),
+            )
+        }
+        for column in columns:
+            target_id = f"mappings.{column['master_field_id']}"
+            if target_id in overrides:
+                column["expression_sql"] = overrides[target_id]
         return {"job": job, "schema": schema, "columns": columns}
 
 
@@ -210,3 +231,128 @@ def _row(conn: sqlite3.Connection, job_id: int) -> dict[str, Any]:
     if row is None:
         raise JobError(f"job {job_id} does not exist")
     return dict(row)
+
+def recent(limit: int = 50) -> list[dict[str, Any]]:
+    """Newest first, with the schema name the cards title themselves with. Events are
+    left out: a list of twenty jobs is not twenty timelines, and the detail view fetches
+    the one that is open."""
+    with connection.transaction() as conn:
+        return [
+            dict(r) for r in conn.execute(
+                "SELECT j.*, s.system_name AS schema_name FROM jobs j "
+                "LEFT JOIN input_schemas s ON s.id = j.input_schema_id "
+                "ORDER BY j.id DESC LIMIT ?",
+                (limit,),
+            )
+        ]
+
+
+def with_events(job_id: int) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    with connection.transaction() as conn:
+        row = _row(conn, job_id)
+        name = conn.execute(
+            "SELECT system_name FROM input_schemas WHERE id = ?", (row["input_schema_id"],)
+        ).fetchone()
+        row["schema_name"] = name["system_name"] if name else None
+        row["mapping_fix"] = _mapping_fix_context(conn, row)
+        events = [
+            dict(r) for r in conn.execute(
+                "SELECT * FROM job_events WHERE job_id = ? ORDER BY seq", (job_id,)
+            )
+        ]
+        return row, events
+
+
+def _mapping_fix_context(conn: sqlite3.Connection, job: dict[str, Any]) -> dict[str, Any] | None:
+    """The current field's committed and effective mapping, for an interrupted run."""
+    field_name = job.get("current_field")
+    if job["status"] != JobStatus.INTERRUPTED.value or not field_name:
+        return None
+    row = conn.execute(
+        "SELECT mf.id AS master_field_id, mf.name AS field_name, mf.dtype, mf.required, mf.regex, "
+        "m.expression_sql AS committed_expression_sql "
+        "FROM input_schemas s JOIN master_fields mf ON mf.master_schema_id = s.master_schema_id "
+        "LEFT JOIN mappings m ON m.input_schema_id = s.id AND m.master_field_id = mf.id "
+        "WHERE s.id = ? AND mf.name = ?",
+        (job["input_schema_id"], field_name),
+    ).fetchone()
+    if row is None:
+        return None
+    context = dict(row)
+    override = conn.execute(
+        "SELECT value FROM job_overrides WHERE job_id = ? AND target_type = 'mapping' AND target_id = ?",
+        (job["id"], f"mappings.{context['master_field_id']}"),
+    ).fetchone()
+    context["effective_expression_sql"] = (
+        override["value"] if override else context["committed_expression_sql"]
+    )
+    return context
+
+
+def for_file(inbox_file_id: int) -> list[dict[str, Any]]:
+    """Every run of one file, newest first — the drop-to-run story told backwards."""
+    with connection.transaction() as conn:
+        return [
+            dict(r) for r in conn.execute(
+                "SELECT * FROM jobs WHERE inbox_file_id = ? ORDER BY id DESC",
+                (inbox_file_id,),
+            )
+        ]
+
+
+def resumable(job: dict[str, Any]) -> bool:
+    """§3.11: only these states accept a resume. A finished job reruns as a child
+    instead, so nothing already exported is ever written over."""
+    return job["status"] in (
+        JobStatus.INTERRUPTED.value, JobStatus.PAUSED.value, JobStatus.SCHEDULED.value,
+    )
+
+
+def purge_output(job_id: int, *, user: dict[str, Any]) -> None:
+    """Remove this finished run's generated artefacts while retaining its history.
+
+    The job id determines the only allowed directory; every file name is a constant.
+    This is intentionally not an `rmtree`: an output record should never acquire the
+    authority to erase arbitrary files merely because a path in SQLite was damaged.
+    """
+    job = get(job_id)
+    if job["status"] != JobStatus.FINISHED.value:
+        raise JobError("only a finished job has output to remove")
+    if job.get("output_purged_at"):
+        raise JobError("this job's generated files were already removed")
+
+    expected_dir = (config.RUNS_DIR / str(job_id)).resolve()
+    output_dir = Path(job["output_dir"]).resolve()
+    if output_dir != expected_dir:
+        raise JobError("the job output directory is invalid and cannot be removed")
+
+    for name in PURGE_ARTIFACTS:
+        artifact = output_dir / name
+        try:
+            if artifact.exists() or artifact.is_symlink():
+                if artifact.is_dir():
+                    raise JobError(f"refusing to remove unexpected directory {name}")
+                artifact.unlink()
+        except OSError as exc:
+            raise JobError(f"could not remove {name}: {exc.strerror or str(exc)}") from exc
+
+    purged_at = _iso_now()
+    with connection.transaction() as conn:
+        conn.execute("UPDATE jobs SET output_purged_at = ? WHERE id = ?", (purged_at, job_id))
+        record_event(
+            conn,
+            job_id,
+            kind=JobEventKind.INFO,
+            message="Generated files removed — job history retained",
+            payload={"artifacts": list(PURGE_ARTIFACTS), "output_purged_at": purged_at},
+        )
+        event_service.record(
+            conn,
+            actor=EventActor.USER,
+            actor_user_id=user["id"],
+            verb=EventVerb.DELETED,
+            object_type=EventObjectType.JOB,
+            object_id=job_id,
+            summary=f"{user.get('display_name') or user['email']} removed generated files for job {job_id}",
+            detail={"artifacts": list(PURGE_ARTIFACTS)},
+        )

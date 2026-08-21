@@ -253,3 +253,66 @@ export interface MasterFieldInput {
   required: boolean;
   example_value?: string | null;
 }
+
+/** One timeline row (§3.12). `message` is composed server-side and printed verbatim —
+ *  the live view and the reload view are the same rows, so they must read identically. */
+export interface JobEvent {
+  id: number;
+  seq: number;
+  ts: string;
+  kind: 'step_start' | 'step_ok' | 'error' | 'ai_proposal' | 'ai_fix' | 'human_fix'
+      | 'pause' | 'resume' | 'interrupt' | 'export' | 'info';
+  step: 'import' | 'precondition' | 'map' | 'validate' | 'export' | null;
+  field_name: string | null;
+  message: string;
+  payload: Record<string, unknown> | null;
+}
+
+export type JobStatus =
+  | 'scheduled' | 'queued' | 'running' | 'paused'
+  | 'interrupted' | 'finished' | 'failed' | 'cancelled';
+
+/** The mapping logic and target rule in force when an interrupted run stopped. */
+export interface JobMappingContext {
+  field_name: string;
+  committed_expression_sql: string | null;
+  effective_expression_sql: string | null;
+  dtype: string;
+  required: boolean;
+  regex: string | null;
+}
+
+/** One execution attempt (§3.11). The three row counters are separate because
+ *  "where did my rows go" is answered by the one in the middle. */
+export interface Job {
+  id: number;
+  input_schema_id: number;
+  schema_name: string | null;
+  inbox_file_id: number | null;
+  parent_job_id: number | null;
+  input_path: string;
+  filename: string;
+  output_dir: string;
+  status: JobStatus;
+  current_step: string | null;
+  current_field: string | null;
+  autonomy_mode: string;
+  retry_budget: number;
+  rows_in: number | null;
+  rows_kept: number | null;
+  rows_out: number | null;
+  error_summary: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  /** Non-null means the job record remains, but its generated files were removed. */
+  output_purged_at: string | null;
+  created_at: string;
+  mapping_fix: JobMappingContext | null;
+  events: JobEvent[];
+}
+
+/** The bounded, browser-readable preview written with each finished parquet export. */
+export interface JobSample {
+  headers: string[];
+  rows: string[][];
+}

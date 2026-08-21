@@ -54,6 +54,8 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     # One naming convention per feed was the assumption; a vendor changing its date
     # format broke it. The single-pattern column is migrated into this one below.
     ("input_schemas", "filename_patterns_json", "TEXT"),
+    # Generated files can be purged without deleting the job's audit trail.
+    ("jobs", "output_purged_at", "TEXT"),
 )
 
 

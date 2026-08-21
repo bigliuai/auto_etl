@@ -356,6 +356,19 @@ def add(raw_path: str, recursive: bool = False, user: dict[str, Any] | None = No
     }
 
 
+def get(file_id: int) -> dict[str, Any] | None:
+    """One inbox row, or None if it is gone.
+
+    Lives here because this is the table intake owns. A job created from the Jobs page
+    reads the schema off the row rather than having the client send one — the client
+    would only have read it from the same place, and two sources for "which schema
+    claims this file" is how they come to disagree.
+    """
+    with connection.transaction() as conn:
+        row = conn.execute("SELECT * FROM inbox_files WHERE id = ?", (file_id,)).fetchone()
+        return dict(row) if row else None
+
+
 def delete(file_id: int, user: dict[str, Any] | None = None) -> None:
     """Forget one inbox file without touching its original path or any schema.
 
