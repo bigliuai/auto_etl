@@ -12,11 +12,20 @@
 import { useState } from 'react';
 import { ConfidenceBadge } from '../common/ConfidenceBadge';
 import { useSyntaxCheck } from '../../lib/useSyntaxCheck';
-import type { InputSchema, Mapping } from '../../lib/types';
+import type { CheckResult, InputSchema, Mapping } from '../../lib/types';
 
-function CheckChip({ schemaId, expression }: { schemaId: number; expression: string }) {
-  const { result, checking } = useSyntaxCheck(schemaId, expression);
-
+/** The state of one row at a glance. The failure *message* is not here — it goes under
+ *  the input, where the column is wide enough to hold it — so this stays one short line
+ *  per row and the column reads as a status column. */
+function CheckChip({
+  result,
+  checking,
+  expression,
+}: {
+  result: CheckResult | null;
+  checking: boolean;
+  expression: string;
+}) {
   if (checking) return <span className="chip chip-dim">checking…</span>;
 
   // Nothing typed yet: fall back to what the server last stored, so a reloaded page
@@ -26,7 +35,7 @@ function CheckChip({ schemaId, expression }: { schemaId: number; expression: str
   }
 
   if (!result) return <span className="chip chip-dim">—</span>;
-  if (!result.ok) return <span className="chip chip-bad" title={result.error ?? ''}>✗ {result.error}</span>;
+  if (!result.ok) return <span className="chip chip-bad">✗ error</span>;
   // The answer worth having: not "this parses" but "this produces 1985-03-14".
   return (
     <span className="chip chip-ok">
@@ -48,6 +57,10 @@ function Row({
 }) {
   const [value, setValue] = useState(mapping.expression_sql ?? '');
   const [saving, setSaving] = useState(false);
+  // Checked here rather than inside the chip, because two cells now render the verdict:
+  // the chip says which row is broken, the line under the input says why.
+  const { result, checking } = useSyntaxCheck(schema.id, value);
+  const failure = !checking && value.trim() !== '' && result && !result.ok ? result.error : null;
 
   const commit = async () => {
     if (value === (mapping.expression_sql ?? '')) return;
@@ -62,14 +75,19 @@ function Row({
   return (
     <tr>
       <td className="grid-field">
-        <ConfidenceBadge confidence={mapping.confidence} />
-        <span>{mapping.master_field_name}</span>
-        {mapping.required && <span className="required-marker" title="Required field">*</span>}
-        {mapping.source === 'user' && <em className="grid-author" title="edited by a human">✎</em>}
+        {/* The flex row lives on this span, not on the cell: a `td` with
+            `display: flex` stops being a table cell, so it no longer shares the row's
+            height with the expression input beside it and its label drifts upwards. */}
+        <span className="grid-field-inner">
+          <ConfidenceBadge confidence={mapping.confidence} />
+          <span>{mapping.master_field_name}</span>
+          {mapping.required && <span className="required-marker" title="Required field">*</span>}
+          {mapping.source === 'user' && <em className="grid-author" title="edited by a human">✎</em>}
+        </span>
       </td>
       <td>
         <input
-          className="grid-expr"
+          className={`grid-expr${failure ? ' is-invalid' : ''}`}
           value={value}
           spellCheck={false}
           disabled={disabled || saving}
@@ -78,9 +96,10 @@ function Row({
           onBlur={() => void commit()}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         />
+        {failure && <p className="expr-error">{failure}</p>}
       </td>
       <td className="grid-check">
-        <CheckChip schemaId={schema.id} expression={value} />
+        <CheckChip result={result} checking={checking} expression={value} />
       </td>
     </tr>
   );

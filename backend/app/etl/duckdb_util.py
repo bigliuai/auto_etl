@@ -13,6 +13,7 @@ preview path below does run, but only over one row of the sample.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -139,11 +140,35 @@ def check_precondition(
     return CheckResult(ok=True)
 
 
+#: The checker wraps the sample in `... AS _src`, so DuckDB names its suggestions
+#: `_src.member_id`. Nobody can type that — the expression is written against the bare
+#: column name — so the alias comes off before the message is shown.
+_SRC_ALIAS = re.compile(r"\b_src\.")
+
+
 def _message(exc: Exception) -> str:
-    """DuckDB's messages carry a line/column pointer block that is noise in a toast.
-    The first line is the part that names the problem."""
+    """DuckDB writes three things: what went wrong, often what you probably meant, and
+    a LINE/caret block pointing into SQL the user never typed. Keep the first two.
+
+    Only the first line used to survive, which threw away the most useful sentence in
+    the whole message: `Candidate bindings: "member_id"` answers a mistyped column
+    outright, and `Did you mean "cosh"?` does the same for a function. The pointer block
+    is still dropped — it indexes into the generated statement, not into what was typed
+    in the box.
+    """
     text = str(exc).strip()
-    return text.splitlines()[0] if text else exc.__class__.__name__
+    if not text:
+        return exc.__class__.__name__
+
+    kept: list[str] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if stripped.startswith("LINE "):
+            break
+        kept.append(_SRC_ALIAS.sub("", stripped))
+    return " ".join(kept)
 
 
 def sql_expression_columns(fields: list[dict[str, Any]]) -> list[str]:

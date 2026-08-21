@@ -111,3 +111,24 @@ def test_a_quoted_vendor_column_name_still_binds() -> None:
     result = duckdb_util.check_expression('"paid amt"', ["claim_id", "paid amt"])
 
     assert result.ok
+
+
+def test_the_error_keeps_duckdbs_suggestion() -> None:
+    """The Studio prints this under the input, so it should carry the answer and not
+    just the complaint — a mistyped column is fixed by the candidate binding, and the
+    `_src` alias the checker wraps the sample in is not a name anyone can type."""
+    result = duckdb_util.check_expression("membr_id", COLUMNS)
+
+    assert not result.ok
+    assert "Candidate bindings" in result.error
+    assert "member_id" in result.error
+    assert "_src." not in result.error
+    # The LINE/caret block points into the generated PREPARE, not into what was typed.
+    assert "LINE 1" not in result.error
+
+
+def test_an_unknown_function_keeps_its_did_you_mean() -> None:
+    result = duckdb_util.check_expression("NO_SUCH_FUNCTION(dob_raw)", COLUMNS)
+
+    assert not result.ok
+    assert "Did you mean" in result.error
