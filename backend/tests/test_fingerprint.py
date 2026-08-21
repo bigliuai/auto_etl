@@ -122,7 +122,9 @@ def test_a_quoted_header_cell_is_one_column(tmp_path: Path) -> None:
 
     assert fp["ncols"] == 3
     # The quoted name stays one column, so the header hash reflects 3 fields, not 4.
-    assert fp["header_hash"] == fingerprint._header_hash(["id", "last, first", "amt"])
+    assert fp["header_hash"] == fingerprint._header_hash(
+        ["id", "last, first", "amt"], layout="delim:,"
+    )
 
 
 def test_a_comma_inside_prose_is_not_a_delimiter(tmp_path: Path) -> None:
@@ -174,13 +176,20 @@ def test_parquet_reads_its_own_schema(tmp_path: Path) -> None:
     assert fingerprint.structure_fingerprint(fp).startswith("hdr:")
 
 
-def test_parquet_and_csv_of_the_same_feed_share_a_fingerprint(tmp_path: Path) -> None:
-    """The same vendor feed arriving as parquet instead of text is the same lineage,
-    so the structural half of the match (§3.8) has to agree across formats.
+def test_parquet_and_csv_of_the_same_feed_are_separate_structures(tmp_path: Path) -> None:
+    """Same columns, two ways of reading them, so two structures — and two lineages.
 
-    Regression: `parquet_schema()` also returns the writer-named root node
-    ('duckdb_schema', 'spark_schema', ...), which counted as a sixth column and made
-    the hash depend on which tool wrote the file."""
+    This used to assert the opposite: that a feed arriving as parquet instead of text
+    was the same lineage. That made the hash a statement about columns alone, and the
+    consequence was that committing a schema for one format archived the schema for the
+    other, even though neither can ever claim the other's files (the matcher's format
+    factor sees to that). A vendor sending both, or migrating gradually, needs both
+    schemas live.
+
+    Regression still guarded: `parquet_schema()` also returns the writer-named root node
+    ('duckdb_schema', 'spark_schema', ...), which counted as a sixth column and made the
+    hash depend on which tool wrote the file. That is why the *columns* still have to
+    agree — asserted here by hashing them under a common layout."""
     pq = _write_parquet(
         tmp_path / "feed.parquet",
         "SELECT 'C001' AS claim_id, 'M100' AS member_id, "
@@ -189,7 +198,29 @@ def test_parquet_and_csv_of_the_same_feed_share_a_fingerprint(tmp_path: Path) ->
     csv_path = tmp_path / "feed.csv"
     csv_path.write_text("claim_id,member_id,dob,paid_amt\nC001,M100,1990-01-01,120.50\n")
 
-    assert fingerprint.sniff(pq)["header_hash"] == fingerprint.sniff(csv_path)["header_hash"]
+    assert fingerprint.sniff(pq)["header_hash"] != fingerprint.sniff(csv_path)["header_hash"]
+    columns = ["claim_id", "member_id", "dob", "paid_amt"]
+    assert fingerprint.sniff(pq)["header_hash"] == fingerprint._header_hash(
+        columns, layout="parquet"
+    )
+    assert fingerprint.sniff(csv_path)["header_hash"] == fingerprint._header_hash(
+        columns, layout="delim:,"
+    )
+
+
+def test_the_same_columns_under_two_delimiters_are_two_structures(tmp_path: Path) -> None:
+    """The bug this rule exists for: a comma extract and a pipe extract with identical
+    headers hashed the same, so they were one lineage — and committing a schema for the
+    pipe feed archived the schema still claiming every incoming CSV."""
+    comma = tmp_path / "claims.csv"
+    comma.write_text("claim_id,member_id,dob,paid_amt\nC001,M100,1990-01-01,120.50\n")
+    pipe = tmp_path / "claims.txt"
+    pipe.write_text("claim_id|member_id|dob|paid_amt\nC001|M100|1990-01-01|120.50\n")
+
+    assert fingerprint.sniff(comma)["delimiter"] == ","
+    assert fingerprint.sniff(pipe)["delimiter"] == "|"
+    assert fingerprint.structure_fingerprint(fingerprint.sniff(comma)) != \
+        fingerprint.structure_fingerprint(fingerprint.sniff(pipe))
 
 
 def test_parquet_nested_columns_count_once(tmp_path: Path) -> None:
@@ -203,7 +234,9 @@ def test_parquet_nested_columns_count_once(tmp_path: Path) -> None:
     fp = fingerprint.sniff(p)
 
     assert fp["ncols"] == 3
-    assert fp["header_hash"] == fingerprint._header_hash(["claim_id", "payload", "tags"])
+    assert fp["header_hash"] == fingerprint._header_hash(
+        ["claim_id", "payload", "tags"], layout="parquet"
+    )
 
 
 def test_a_file_that_is_not_really_parquet_is_unreadable(tmp_path: Path) -> None:

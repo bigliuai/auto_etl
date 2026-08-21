@@ -478,3 +478,40 @@ def test_an_edit_that_keeps_a_field_keeps_the_expression_aimed_at_it(
     after = schema_service.get_input(schema["id"])["mappings"]
     survivor = next(m for m in after if m["master_field_name"] == "dob")
     assert survivor["expression_sql"] == "TRY_CAST(dob AS DATE)"
+
+
+def test_a_changed_delimiter_starts_its_own_lineage(
+    sandbox: Path, added_file: dict, committed_master: dict, user: dict
+) -> None:
+    """Two extracts of one vendor with identical headers but different separators are
+    two feeds, not two versions of one.
+
+    They used to hash the same — the structure fingerprint covered column names and
+    nothing else — so committing the pipe schema archived the comma schema, and every
+    subsequent CSV delivery found no committed match and went to triage. Neither schema
+    can ever claim the other's files, so there was nothing for archiving to protect.
+    """
+    from app.services import intake
+
+    comma = _map_required(_draft(added_file, committed_master, user), user)
+    v1 = schema_service.commit_input(comma["id"], user=user)
+
+    piped = sandbox / "acme_claims_0819.txt"
+    piped.write_text("claim_id|member_id|dob|paid_amt\nC004|M103|1978-11-30|340.75\n")
+    file2 = intake.add(str(piped), user=user)["added"][0]
+
+    second = _map_required(_draft(file2, committed_master, user), user)
+    assert second["structure_fingerprint"] != v1["structure_fingerprint"]
+
+    v1_of_pipes = schema_service.commit_input(second["id"], user=user)
+
+    assert v1_of_pipes["version"] == 1                                  # its own lineage
+    assert schema_service.get_input(v1["id"])["status"] == "committed"  # not archived
+
+    # Both are `acme`, `claims`, 4 columns, v1 — the shape token is the only thing
+    # keeping their identities apart, and system_name is UNIQUE.
+    assert v1["system_name"] == "acme_claims_4_v1"
+    assert v1_of_pipes["system_name"] == "acme_claims_4_pipe_v1"
+
+
+# ------------------------------------------------- filename patterns, plural (§3.8)

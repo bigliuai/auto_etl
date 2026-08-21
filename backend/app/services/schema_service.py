@@ -34,6 +34,7 @@ from ..models.enums import (
     EventActor,
     EventObjectType,
     EventVerb,
+    FileFormat,
     InboxFileStatus,
     MatchMethod,
     SchemaStatus,
@@ -1001,12 +1002,39 @@ def commit_input(schema_id: int, user: dict[str, Any] | None = None) -> dict[str
         return _input_row(conn, schema_id)
 
 
+_SHAPE_TOKENS = {",": "", "\t": "tab", "|": "pipe", ";": "semi"}
+
+
+def _shape_token(row: dict[str, Any]) -> str:
+    """The part of the name that says *how* the file is read.
+
+    Without it two feeds that differ only in separator both want `acme_claims_4_v1`,
+    and `system_name` is UNIQUE — so the second one could not be committed at all. The
+    column count alone stopped being enough the moment the delimiter became part of the
+    structure, because changing the separator never changes how many columns there are.
+
+    Fixed-width needs nothing: its size component is already the row width, not a
+    column count, so it cannot collide with a delimited schema of the same vendor.
+    """
+    if row["file_format"] == FileFormat.PARQUET.value:
+        return "parquet"
+    if row["file_format"] == FileFormat.FIXED.value:
+        return ""
+    return _SHAPE_TOKENS.get(row["delimiter"] or ",", "delim")
+
+
 def _system_name(row: dict[str, Any], master_name: str, version: int) -> str:
-    """`<vendor>_<master>_<ncols|width>_v<n>` — §3.8's example is `acme_claims_42_v3`
-    for a master called `claims_master`, so the redundant suffix comes off."""
+    """`<vendor>_<master>_<ncols|width>[_<shape>]_v<n>` — §3.8's example is
+    `acme_claims_42_v3` for a master called `claims_master`, so the redundant suffix
+    comes off, and a comma feed carries no shape token so that example still holds."""
     master = re.sub(r"_master$", "", master_name)
     size = row["ncols"] if row["ncols"] is not None else row["row_width"]
-    return f"{row['vendor']}_{master}_{size if size is not None else 0}_v{version}"
+    parts = [row["vendor"], master, str(size if size is not None else 0)]
+    shape = _shape_token(row)
+    if shape:
+        parts.append(shape)
+    parts.append(f"v{version}")
+    return "_".join(parts)
 
 
 def get_input(schema_id: int) -> dict[str, Any]:

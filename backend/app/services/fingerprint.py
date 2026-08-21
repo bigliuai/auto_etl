@@ -99,13 +99,22 @@ def _looks_like_header(cells: list[str]) -> bool:
     return True
 
 
-def _header_hash(names: list[str]) -> str:
-    """sha256 of the normalized (lowercased, sorted) column-name set — §3.5.
+def _header_hash(names: list[str], *, layout: str) -> str:
+    """sha256 of the normalized (lowercased, sorted) column-name set, salted with how
+    the file has to be read — §3.5.
 
     Sorted, so a vendor reordering columns without changing them stays the same schema.
-    Lowercased, so a casing change does not mint a new lineage."""
+    Lowercased, so a casing change does not mint a new lineage.
+
+    `layout` — the delimiter, or the format when there is none — is folded in because
+    the column names alone do not say how to get them back out of the file. A
+    pipe-delimited extract and a comma one with identical headers are not the same
+    structure: read either with the other's settings and you get one column of garbage.
+    Leaving it out made them one lineage, so committing a schema for the second
+    archived the schema for the first, and the matcher had no way to tell them apart.
+    """
     normalized = ",".join(sorted(n.strip().lower() for n in names))
-    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    return hashlib.sha256(f"{layout}\x1f{normalized}".encode("utf-8")).hexdigest()
 
 
 def _sniff_parquet(path: Path) -> dict[str, Any]:
@@ -141,7 +150,7 @@ def _sniff_parquet(path: Path) -> dict[str, Any]:
         "has_header": True,       # always, by format
         "row_width": None,
         "encoding": None,         # binary
-        "header_hash": _header_hash(cols),
+        "header_hash": _header_hash(cols, layout="parquet"),
         "first_row_len": None,
     }
 
@@ -180,7 +189,7 @@ def sniff(path: Path) -> dict[str, Any]:
         fp["ncols"] = ncols
         fp["has_header"] = _looks_like_header(cells)
         if fp["has_header"]:
-            fp["header_hash"] = _header_hash(cells)
+            fp["header_hash"] = _header_hash(cells, layout=f"delim:{delimiter}")
         return fp
 
     widths = {len(ln) for ln in lines[:20]}
@@ -194,12 +203,15 @@ def sniff(path: Path) -> dict[str, Any]:
     fp["ncols"] = 1
     fp["has_header"] = _looks_like_header([lines[0]])
     if fp["has_header"]:
-        fp["header_hash"] = _header_hash([lines[0]])
+        fp["header_hash"] = _header_hash([lines[0]], layout="single")
     return fp
 
 
 def structure_fingerprint(fp: dict[str, Any]) -> str | None:
     """The matcher's structural factor (§3.8): 'hdr:a13f8c2e' or 'fw:318'.
+
+    The `hdr:` hash covers the delimiter as well as the column names, so two feeds that
+    share a header row but not a separator are two structures, not one.
 
     None when a file has neither — a headerless delimited file is matchable by filename
     pattern alone, and §4 requires both factors to agree, so it will land in triage
