@@ -211,7 +211,8 @@ def test_the_suggested_pattern_generalises_the_date(added_file: dict, committed_
     the rest does not. The extension stays literal on purpose."""
     schema = _draft(added_file, committed_master, user)
 
-    assert schema["filename_pattern"] == r"^acme_claims_\d+\.csv$"
+    # A list from the start, holding the one rule the draft was born with (§3.8).
+    assert schema["filename_patterns"] == [r"^acme_claims_\d+\.csv$"]
 
 
 def test_sample_values_travel_with_the_columns(added_file: dict, committed_master: dict,
@@ -385,7 +386,7 @@ def test_a_schema_with_no_pattern_cannot_commit(added_file: dict, committed_mast
     """Both remaining factors could agree and it would still never match, so committing
     it would put a row in the candidate scan that can only ever waste time."""
     schema = _map_required(_draft(added_file, committed_master, user), user)
-    schema_service.update_input(schema["id"], {"filename_pattern": ""}, user=user)
+    schema_service.update_input(schema["id"], {"filename_patterns": []}, user=user)
 
     with pytest.raises(schema_service.Invalid):
         schema_service.commit_input(schema["id"], user=user)
@@ -480,6 +481,39 @@ def test_an_edit_that_keeps_a_field_keeps_the_expression_aimed_at_it(
     assert survivor["expression_sql"] == "TRY_CAST(dob AS DATE)"
 
 
+def test_a_draft_of_a_second_delivery_previews_v2_before_it_commits(
+    sandbox: Path, added_file: dict, committed_master: dict, user: dict
+) -> None:
+    """The Studio's name preview is built from this. A draft stores `version` = 1 until
+    commit runs the versioning rule, so previewing the stored value promised
+    `acme_claims_4_v1` and then committed `acme_claims_4_v2`."""
+    from app.services import intake
+
+    first = _map_required(_draft(added_file, committed_master, user), user)
+    schema_service.commit_input(first["id"], user=user)
+
+    again = sandbox / "acme_claims_0818.csv"
+    again.write_text("claim_id,member_id,dob,paid_amt\nC003,M102,1970-07-07,55.25\n")
+    file2 = intake.add(str(again), user=user)["added"][0]
+    second = _draft(file2, committed_master, user)
+
+    draft = schema_service.get_input(second["id"])
+    assert draft["version"] == 1                  # what the row actually stores
+    assert draft["projected_version"] == 2        # what commit will give it
+
+    committed = schema_service.commit_input(_map_required(second, user)["id"], user=user)
+    assert committed["system_name"] == "acme_claims_4_v2"
+    assert committed["projected_version"] == committed["version"] == 2
+
+
+def test_a_first_of_its_lineage_previews_v1(
+    added_file: dict, committed_master: dict, user: dict
+) -> None:
+    assert schema_service.get_input(
+        _draft(added_file, committed_master, user)["id"]
+    )["projected_version"] == 1
+
+
 def test_a_changed_delimiter_starts_its_own_lineage(
     sandbox: Path, added_file: dict, committed_master: dict, user: dict
 ) -> None:
@@ -515,3 +549,228 @@ def test_a_changed_delimiter_starts_its_own_lineage(
 
 
 # ------------------------------------------------- filename patterns, plural (§3.8)
+
+
+def _inbox_row(file_id: int) -> dict:
+    from app.db import connection
+
+    conn = connection.connect()
+    try:
+        return dict(conn.execute("SELECT * FROM inbox_files WHERE id = ?", (file_id,)).fetchone())
+    finally:
+        conn.close()
+
+
+def _renamed_delivery(sandbox: Path, user: dict, name: str) -> dict:
+    """The same feed under a new naming convention: identical columns, identical
+    delimiter, a filename the committed pattern does not recognise."""
+    from app.services import intake
+
+    path = sandbox / name
+    path.write_text("claim_id,member_id,dob,paid_amt\nC006,M105,1983-02-19,410.00\n")
+    return intake.add(str(path), user=user)["added"][0]
+
+
+def test_a_renamed_delivery_matches_nothing_until_it_is_attached(
+    sandbox: Path, added_file: dict, committed_master: dict, user: dict
+) -> None:
+    """Structure and format agree; only the name does not. Zero candidates, not two —
+    nobody claims it, which is what puts it in the drafting queue rather than triage."""
+    from app.db import connection
+    from app.services import fingerprint
+
+    schema_service.commit_input(_map_required(_draft(added_file, committed_master, user), user)["id"], user=user)
+    renamed = _renamed_delivery(sandbox, user, "acme_claims_2026-08-21.csv")
+
+    with connection.transaction() as conn:
+        match, candidates = schema_service.find_match(
+            conn, renamed["original_filename"], json.loads(renamed["fingerprint_json"])
+        )
+    assert match is None and candidates == []
+    assert fingerprint.structure_fingerprint(json.loads(renamed["fingerprint_json"])) is not None
+
+
+def test_attaching_teaches_the_schema_the_new_naming(
+    sandbox: Path, added_file: dict, committed_master: dict, user: dict
+) -> None:
+    """The point of the whole feature: one correction, and every later delivery under
+    the new convention lands on its own."""
+    from app.db import connection
+
+    committed = schema_service.commit_input(
+        _map_required(_draft(added_file, committed_master, user), user)["id"], user=user
+    )
+    renamed = _renamed_delivery(sandbox, user, "acme_claims_2026-08-21.csv")
+    suggestion = schema_service.suggest_filename_pattern(renamed["original_filename"])
+
+    schema = schema_service.attach_file(
+        renamed["id"], committed["id"], add_pattern=suggestion, user=user
+    )
+
+    assert schema["filename_patterns"] == [r"^acme_claims_\d+\.csv$", suggestion]
+    # Both conventions still claim their own files — the old rule is not replaced.
+    with connection.transaction() as conn:
+        for name in ("acme_claims_0817.csv", "acme_claims_2026-09-01.csv"):
+            fp = {"ext": "csv", "delimiter": ",", "ncols": 4, "has_header": True,
+                  "row_width": None, "encoding": "utf-8",
+                  "header_hash": json.loads(renamed["fingerprint_json"])["header_hash"],
+                  "first_row_len": 30}
+            match, _ = schema_service.find_match(conn, name, fp)
+            assert match is not None and match["id"] == committed["id"], name
+
+
+def test_attaching_does_not_send_the_schema_back_to_draft(
+    sandbox: Path, added_file: dict, committed_master: dict, user: dict
+) -> None:
+    """A pattern changes which files a schema claims, never how one is read. Reverting
+    would un-claim every file it already handles, which is the opposite of the ask."""
+    committed = schema_service.commit_input(
+        _map_required(_draft(added_file, committed_master, user), user)["id"], user=user
+    )
+    renamed = _renamed_delivery(sandbox, user, "acme_claims_2026-08-21.csv")
+
+    schema = schema_service.attach_file(
+        renamed["id"], committed["id"],
+        add_pattern=schema_service.suggest_filename_pattern(renamed["original_filename"]),
+        user=user,
+    )
+
+    assert schema["status"] == "committed"
+    assert schema["system_name"] == "acme_claims_4_v1"
+    assert schema["version"] == 1
+
+
+def test_attaching_records_the_human_as_the_match_method(
+    sandbox: Path, added_file: dict, committed_master: dict, user: dict
+) -> None:
+    """§3.5 reserves `human` for exactly this, and the distinction is the audit trail's:
+    a regex agreed, or a person decided."""
+    from app.services import intake
+
+    committed = schema_service.commit_input(
+        _map_required(_draft(added_file, committed_master, user), user)["id"], user=user
+    )
+    renamed = _renamed_delivery(sandbox, user, "acme_claims_2026-08-21.csv")
+
+    schema_service.attach_file(renamed["id"], committed["id"], user=user)
+    after = _inbox_row(renamed["id"])
+
+    assert after["status"] == "matched"
+    assert after["match_method"] == "human"
+    assert after["input_schema_id"] == committed["id"]
+
+
+def test_a_file_that_does_not_fit_cannot_be_attached(
+    sandbox: Path, added_file: dict, committed_master: dict, user: dict
+) -> None:
+    """A human may correct a name. Nobody may declare that a pipe-delimited file is
+    readable by a comma schema — the structural evidence still rules."""
+    from app.services import intake
+
+    committed = schema_service.commit_input(
+        _map_required(_draft(added_file, committed_master, user), user)["id"], user=user
+    )
+    piped = sandbox / "acme_claims_0820.txt"
+    piped.write_text("claim_id|member_id|dob|paid_amt\nC007|M106|1995-09-08|64.30\n")
+    file2 = intake.add(str(piped), user=user)["added"][0]
+
+    with pytest.raises(schema_service.Invalid, match="structure"):
+        schema_service.attach_file(file2["id"], committed["id"], user=user)
+
+
+def test_a_pattern_that_would_not_claim_its_own_file_is_refused(
+    sandbox: Path, added_file: dict, committed_master: dict, user: dict
+) -> None:
+    committed = schema_service.commit_input(
+        _map_required(_draft(added_file, committed_master, user), user)["id"], user=user
+    )
+    renamed = _renamed_delivery(sandbox, user, "acme_claims_2026-08-21.csv")
+
+    with pytest.raises(schema_service.Invalid, match="does not match"):
+        schema_service.attach_file(
+            renamed["id"], committed["id"], add_pattern=r"^nothing_like_it\.csv$", user=user
+        )
+
+
+def test_a_new_pattern_sweeps_up_everything_already_waiting(
+    sandbox: Path, added_file: dict, committed_master: dict, user: dict
+) -> None:
+    """Two deliveries arrive under the new convention before anyone notices. Correcting
+    one should not leave the other sitting in the queue."""
+    from app.services import intake
+
+    committed = schema_service.commit_input(
+        _map_required(_draft(added_file, committed_master, user), user)["id"], user=user
+    )
+    first = _renamed_delivery(sandbox, user, "acme_claims_2026-08-21.csv")
+    second = sandbox / "acme_claims_2026-09-01.csv"
+    second.write_text("claim_id,member_id,dob,paid_amt\nC008,M107,1971-04-04,12.00\n")
+    waiting = intake.add(str(second), user=user)["added"][0]
+    assert waiting["match_method"] == "none"
+
+    schema_service.attach_file(
+        first["id"], committed["id"],
+        add_pattern=schema_service.suggest_filename_pattern(first["original_filename"]),
+        user=user,
+    )
+
+    swept = _inbox_row(waiting["id"])
+    assert swept["status"] == "matched"
+    assert swept["match_method"] == "pattern+structure"    # the rule claimed it, not a human
+
+
+def test_a_pattern_only_save_leaves_a_committed_schema_committed(
+    added_file: dict, committed_master: dict, user: dict
+) -> None:
+    """The Studio sends its whole metadata form on every save, so a pattern edit arrives
+    alongside vendor, delimiter, encoding and the rest at their current values. Only a
+    value that actually moved may send a committed schema back to draft — otherwise
+    teaching a schema one more filename costs a revert and a re-commit, and un-claims
+    every file it already handles in between.
+    """
+    schema = _map_required(_draft(added_file, committed_master, user), user)
+    committed = schema_service.commit_input(schema["id"], user=user)
+
+    whole_form = {
+        "vendor": committed["vendor"],
+        "master_schema_id": committed["master_schema_id"],
+        "file_format": committed["file_format"],
+        "delimiter": committed["delimiter"],
+        "has_header": committed["has_header"],
+        "skip_rows": committed["skip_rows"],
+        "encoding": committed["encoding"],
+        "ncols": committed["ncols"],
+        "filename_patterns": [r"^acme_claims_\d+\-\d+\-\d+\.csv$"],
+    }
+    after = schema_service.update_input(committed["id"], whole_form, user=user)
+
+    assert after["status"] == "committed"
+    assert after["filename_patterns"] == [r"^acme_claims_\d+\-\d+\-\d+\.csv$"]
+    assert after["system_name"] == committed["system_name"]
+
+
+def test_a_real_metadata_change_still_reverts_to_draft(
+    added_file: dict, committed_master: dict, user: dict
+) -> None:
+    """The other half of the same rule: `delimiter` changes how every row is read, so
+    the schema goes back for review even though the edit looks small."""
+    schema = _map_required(_draft(added_file, committed_master, user), user)
+    committed = schema_service.commit_input(schema["id"], user=user)
+
+    after = schema_service.update_input(committed["id"], {"delimiter": "|"}, user=user)
+
+    assert after["status"] == "draft"
+
+
+def test_a_committed_schema_cannot_have_its_last_pattern_removed(
+    added_file: dict, committed_master: dict, user: dict
+) -> None:
+    """Commit refuses a schema with no filename pattern. An edit has to refuse it too,
+    or a live schema ends up claiming nothing with no sign of why."""
+    schema = _map_required(_draft(added_file, committed_master, user), user)
+    committed = schema_service.commit_input(schema["id"], user=user)
+
+    with pytest.raises(schema_service.Invalid, match="at least one filename pattern"):
+        schema_service.update_input(committed["id"], {"filename_patterns": []}, user=user)
+
+    assert schema_service.get_input(committed["id"])["filename_patterns"] != []

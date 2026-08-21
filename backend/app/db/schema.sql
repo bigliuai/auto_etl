@@ -180,6 +180,12 @@ CREATE TABLE IF NOT EXISTS master_fields (
 -- system_name is NULL while draft: a draft has no stable identity yet, and SQLite's
 -- UNIQUE permits multiple NULLs, so this needs no sentinel value.
 --
+-- filename_patterns_json is a list because one feed outlives one naming convention. A
+-- vendor that switches acme_claims_0818.csv to acme_claims_2026-08-21.csv has not
+-- become a different feed, and no single regex covers both without also covering names
+-- nobody meant. Attaching a file to a schema by hand appends the pattern that would
+-- have claimed it, so the next one lands on its own (§3.5's `match_method='human'`).
+--
 -- The 4-column uniqueness is the versioning rule's enforcement: two concurrent commits
 -- of the same lineage fail loudly rather than minting two v3s. It is a partial index
 -- rather than a table constraint because a *draft* has no version identity yet — it
@@ -203,7 +209,7 @@ CREATE TABLE IF NOT EXISTS input_schemas (
   row_width             INTEGER,                -- fixed only
   ncols                 INTEGER,                -- csv/parquet
   structure_fingerprint TEXT,                   -- 'hdr:a13f8c2e' | 'fw:318'
-  filename_pattern      TEXT,                   -- regex, the matcher's naming factor
+  filename_patterns_json TEXT,                  -- {"patterns":[regex,...]}, the matcher's naming factor
   precondition_sql      TEXT,                   -- bare WHERE expression over input fields
   autonomy_override     TEXT,                   -- NULL | 'manual' | 'review' | 'auto:N'
   source_file_id        INTEGER REFERENCES inbox_files(id) ON DELETE SET NULL,

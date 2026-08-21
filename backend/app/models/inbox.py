@@ -40,6 +40,15 @@ class InboxFileOut(BaseModel):
     match_method: str | None = None
     match_confidence: float | None = None      # NULL for a deterministic match (§3.5)
     input_schema_id: int | None = None
+    #: What this file's name generalises to, offered when attaching it to a schema by
+    #: hand. Derived rather than stored: it is a suggestion about a name, and the name
+    #: is right here. Computed server-side so the Studio and the attach dialog cannot
+    #: drift from the rule `create_input_from_file` uses for a fresh draft.
+    suggested_filename_pattern: str | None = None
+    #: The matcher's structural factor for this file. Exposed so the attach dialog can
+    #: offer only schemas that read this shape — since the hash now covers the read
+    #: layout too, equality here implies the format agrees as well.
+    structure_fingerprint: str | None = None
 
     @classmethod
     def from_row(cls, row: dict[str, Any]) -> "InboxFileOut":
@@ -57,7 +66,20 @@ class InboxFileOut(BaseModel):
             match_method=row.get("match_method"),
             match_confidence=row.get("match_confidence"),
             input_schema_id=row.get("input_schema_id"),
+            suggested_filename_pattern=row.get("suggested_filename_pattern"),
+            structure_fingerprint=row.get("structure_fingerprint"),
         )
+
+
+class AttachRequest(BaseModel):
+    """Claim a file for a committed schema by hand (§3.5's `match_method='human'`).
+
+    `add_pattern` is optional and separate on purpose: attaching one file and teaching
+    the schema a naming rule are different promises, and the second one affects every
+    file that arrives afterwards."""
+
+    input_schema_id: int
+    add_pattern: str | None = None
 
 
 class AddRequest(BaseModel):

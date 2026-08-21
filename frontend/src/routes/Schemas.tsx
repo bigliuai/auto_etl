@@ -6,8 +6,9 @@
 // files are counted and not listed.
 
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AppShell, PageHead, STAGES } from '../components/common/AppShell';
+import { AttachForm } from '../components/inbox/AttachForm';
 import { RowActions } from '../components/common/RowActions';
 import { StatusPill } from '../components/common/StatusPill';
 import { inbox, schemas as api } from '../lib/api';
@@ -84,10 +85,12 @@ export default function Schemas() {
   const [inputs, setInputs] = useState<InputSchema[]>([]);
   const [masters, setMasters] = useState<MasterSchema[]>([]);
   const [openFile, setOpenFile] = useState<number | null>(null);
+  const [attachFile, setAttachFile] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<number | null>(null);
   const [creatingMaster, setCreatingMaster] = useState(false);
   const pushToast = useStore((s) => s.pushToast);
+  const [params, setParams] = useSearchParams();
 
   const refresh = useCallback(async () => {
     const [f, i, m] = await Promise.all([inbox.files(200), api.inputs(), api.masters()]);
@@ -100,6 +103,23 @@ export default function Schemas() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // `?draft=<file id>` — the Inbox links a file straight to its own form here rather
+  // than dropping you at the top of the page to find it. Waits for the files to load,
+  // then consumes the parameter so a later Cancel is not undone by a re-render.
+  const draftParam = params.get('draft');
+  useEffect(() => {
+    if (!draftParam || loading) return;
+    const wanted = Number(draftParam);
+    if (files.some((f) => f.id === wanted && f.match_method === 'none')) {
+      setOpenFile(wanted);
+      document.getElementById(`draft-${wanted}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    setParams((next) => {
+      next.delete('draft');
+      return next;
+    }, { replace: true });
+  }, [draftParam, loading, files, setParams]);
 
   // Committed inputs follow the same review cycle as masters: an edit moves them
   // back to draft, then the user commits again. Archived inputs stay historical.
@@ -188,17 +208,39 @@ export default function Schemas() {
           ) : (
             <ul className="row-list">
               {unclaimed.map((file) => (
-                <li key={file.id} className="row">
+                <li key={file.id} id={`draft-${file.id}`} className="row">
                   <div className="row-main">
                     <span className="row-title">{file.original_filename}</span>
                     <span className="row-sub">{describe(file)}</span>
                   </div>
+                  {/* The same two ways out the Ingest list offers, in the same order:
+                      an existing schema already reads this shape, or nothing does. */}
                   <button
                     className="link"
-                    onClick={() => setOpenFile(openFile === file.id ? null : file.id)}
+                    onClick={() => {
+                      setOpenFile(null);
+                      setAttachFile(attachFile === file.id ? null : file.id);
+                    }}
+                  >
+                    {attachFile === file.id ? 'Cancel' : 'Attach to schema →'}
+                  </button>
+                  <button
+                    className="link"
+                    onClick={() => {
+                      setAttachFile(null);
+                      setOpenFile(openFile === file.id ? null : file.id);
+                    }}
                   >
                     {openFile === file.id ? 'Cancel' : 'Draft schema →'}
                   </button>
+                  {attachFile === file.id && (
+                    <AttachForm
+                      file={file}
+                      schemas={inputs}
+                      waiting={unclaimed}
+                      onAttached={() => { setAttachFile(null); void refresh(); }}
+                    />
+                  )}
                   {openFile === file.id && (
                     <DraftForm
                       file={file}
@@ -240,7 +282,13 @@ export default function Schemas() {
                     <span className="row-sub">
                       {schema.file_format}
                       {schema.ncols ? ` · ${schema.ncols} cols` : ''}
-                      {schema.filename_pattern ? ` · ${schema.filename_pattern}` : ''}
+                      {schema.filename_patterns.length > 0
+                        ? ` · ${schema.filename_patterns[0]}${
+                            schema.filename_patterns.length > 1
+                              ? ` +${schema.filename_patterns.length - 1} more`
+                              : ''
+                          }`
+                        : ''}
                     </span>
                   </div>
                   <StatusPill status={schema.status} />

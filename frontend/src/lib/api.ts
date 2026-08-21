@@ -90,6 +90,15 @@ export const inbox = {
 
   /** Removes the inbox record and generated sample, never the original source file. */
   delete: (file_id: number) => request<void>(`/inbox/files/${file_id}`, { method: 'DELETE' }),
+
+  /** Claim a file for a committed schema by hand, optionally teaching that schema the
+   *  naming rule that would have claimed it. Returns the schema, whose pattern list is
+   *  the part that changed. */
+  attach: (file_id: number, input_schema_id: number, add_pattern: string | null = null) =>
+    request<InputSchema>(`/inbox/files/${file_id}/attach`, {
+      method: 'POST',
+      body: JSON.stringify({ input_schema_id, add_pattern }),
+    }),
 };
 
 export const feed = {
@@ -140,7 +149,7 @@ export const schemas = {
 
   patchInput: (id: number, patch: Partial<Pick<InputSchema,
     'vendor' | 'file_format' | 'delimiter' | 'quote_char' | 'has_header' | 'skip_rows' |
-    'encoding' | 'row_width' | 'ncols' | 'filename_pattern' | 'precondition_sql' |
+    'encoding' | 'row_width' | 'ncols' | 'filename_patterns' | 'precondition_sql' |
     'autonomy_override' | 'master_schema_id'>> & { fields?: InputFieldInput[] }) =>
     request<InputSchema>(`/schemas/input/${id}`, {
       method: 'PATCH',

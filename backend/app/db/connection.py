@@ -7,6 +7,7 @@ the API all touch app.db concurrently (§3.0, §3.15).
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -50,6 +51,9 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("inbox_files", "match_confidence", "REAL"),
     ("inbox_files", "input_schema_id",
      "INTEGER REFERENCES input_schemas(id) ON DELETE SET NULL"),
+    # One naming convention per feed was the assumption; a vendor changing its date
+    # format broke it. The single-pattern column is migrated into this one below.
+    ("input_schemas", "filename_patterns_json", "TEXT"),
 )
 
 
@@ -130,6 +134,39 @@ def _make_input_master_optional(conn: sqlite3.Connection) -> None:
         conn.execute("PRAGMA foreign_keys = ON")
 
 
+def _fold_filename_pattern_into_list(conn: sqlite3.Connection) -> int:
+    """Migrate `filename_pattern` (one regex) into `filename_patterns_json` (a list).
+
+    Runs after `_make_input_master_optional`, which rebuilds the table from the older
+    DDL and would otherwise hand back the column this removes.
+
+    The old column is dropped once its contents are safely in the new one, because two
+    places to look for a schema's naming rule is one too many: whichever the matcher
+    stops reading is the one that silently goes stale.
+    """
+    columns = {r["name"] for r in conn.execute("PRAGMA table_info(input_schemas)")}
+    if "filename_pattern" not in columns:
+        return 0
+
+    moved = 0
+    for row in conn.execute(
+        "SELECT id, filename_pattern FROM input_schemas "
+        " WHERE filename_pattern IS NOT NULL AND filename_patterns_json IS NULL"
+    ).fetchall():
+        conn.execute(
+            "UPDATE input_schemas SET filename_patterns_json = ? WHERE id = ?",
+            (json.dumps({"patterns": [row["filename_pattern"]]}), row["id"]),
+        )
+        moved += 1
+
+    # 3.35 is where SQLite learned DROP COLUMN. Below it the stale column simply stays;
+    # nothing reads it, and rebuilding the table to remove one unused field is not worth
+    # the risk on a database old enough to be on that version.
+    if sqlite3.sqlite_version_info >= (3, 35):
+        conn.execute("ALTER TABLE input_schemas DROP COLUMN filename_pattern")
+    return moved
+
+
 def init_db(db_path: Path | None = None) -> Path:
     """Apply schema.sql, then add any column an older app.db predates. Idempotent —
     every statement is IF NOT EXISTS and every ALTER is guarded."""
@@ -139,6 +176,7 @@ def init_db(db_path: Path | None = None) -> Path:
         conn.executescript(_SCHEMA_PATH.read_text(encoding="utf-8"))
         _add_missing_columns(conn)
         _make_input_master_optional(conn)
+        _fold_filename_pattern_into_list(conn)
     finally:
         conn.close()
     return path

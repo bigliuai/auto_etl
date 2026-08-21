@@ -4,7 +4,7 @@
 - commit gate:      required master fields with no valid mapping (§3.10)
 - budget consumed:  COUNT(*) FROM ai_interventions WHERE job_id=? AND issue_key=?
                     AND outcome='failed'  (§3.13 — the durable ledger)
-- match candidates: committed input_schemas by (filename_pattern, structure_fingerprint)
+- match candidates: committed input_schemas by (filename patterns, structure_fingerprint)
 
 They live here rather than inline because each one encodes a rule from §3 that the
 prose states once. A gate that drifts from its specification is a gate that passes
@@ -46,7 +46,7 @@ SELECT mf.id   AS master_field_id,
 MATCH_CANDIDATES = """
 SELECT * FROM input_schemas
  WHERE status = 'committed'
-   AND filename_pattern IS NOT NULL
+   AND filename_patterns_json IS NOT NULL
  ORDER BY id
 """
 

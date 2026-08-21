@@ -503,6 +503,30 @@ def _master_row(conn: sqlite3.Connection, master_id: int) -> dict[str, Any]:
 # -------------------------------------------------------------- input schemas
 
 
+def filename_patterns(row: dict[str, Any]) -> list[str]:
+    """The naming rules a schema claims files by. Always a list, possibly empty.
+
+    §3.0 keeps JSON columns as objects rather than bare arrays, so the stored shape is
+    `{"patterns": [...]}` and this is the one place that knows it."""
+    raw = row.get("filename_patterns_json")
+    if not raw:
+        return []
+    try:
+        return list(json.loads(raw).get("patterns") or [])
+    except (ValueError, AttributeError):
+        # A hand-edited row should not take the matcher down with it: a schema whose
+        # patterns cannot be read claims nothing, which is the safe direction.
+        return []
+
+
+def _dump_patterns(patterns: list[str]) -> str:
+    """Always a JSON object, even for an empty list. A PATCH only writes columns whose
+    value is not None, so returning NULL here would make "remove every pattern"
+    unexpressible — and that is a real edit: it is how a schema is taken out of the
+    matcher's reach without deleting it."""
+    return json.dumps({"patterns": patterns})
+
+
 def suggest_filename_pattern(filename: str) -> str:
     """Generalise one filename into the regex §3.8's matcher tests.
 
@@ -556,7 +580,7 @@ def create_input_from_file(
         cur = conn.execute(
             "INSERT INTO input_schemas (vendor, master_schema_id, version, status, "
             "file_format, delimiter, has_header, encoding, row_width, ncols, "
-            "structure_fingerprint, filename_pattern, source_file_id, created_by, created_at) "
+            "structure_fingerprint, filename_patterns_json, source_file_id, created_by, created_at) "
             "VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 vendor,
@@ -569,7 +593,7 @@ def create_input_from_file(
                 fp.get("row_width"),
                 fp.get("ncols"),
                 fingerprint.structure_fingerprint(fp),
-                suggest_filename_pattern(file_row["original_filename"]),
+                _dump_patterns([suggest_filename_pattern(file_row["original_filename"])]),
                 file_id,
                 user["id"] if user else None,
                 _iso_now(),
@@ -688,18 +712,59 @@ def update_input(
     editable = (
         "vendor", "master_schema_id", "file_format", "delimiter", "quote_char",
         "has_header", "skip_rows", "encoding", "row_width", "ncols",
-        "filename_pattern", "precondition_sql", "autonomy_override",
+        "filename_patterns_json", "precondition_sql", "autonomy_override",
     )
+    # Changing any of these changes how a file is *read*, so a committed schema goes
+    # back to draft for review. The pattern list is deliberately not among them: it
+    # changes only which files the schema claims, and sending the schema to draft would
+    # un-claim every file it already handles — the opposite of what adding a name asks
+    # for. Same reasoning as attach_file.
+    structural = tuple(c for c in editable if c != "filename_patterns_json")
     with connection.transaction() as conn:
         row = _require_input(conn, schema_id)
-        has_changes = any(column in patch for column in editable) or "fields" in patch
+
+        # `filename_patterns` is the caller's vocabulary; the column is the storage.
+        # Translated before `has_changes` so the exception above is about the column,
+        # not about which spelling the caller happened to use.
+        if patch.get("filename_patterns") is not None:
+            for pattern in patch["filename_patterns"]:
+                _require_valid_regex(pattern)
+            patterns = list(dict.fromkeys(p for p in patch.pop("filename_patterns") if p.strip()))
+            # Commit refuses a schema with no pattern because it could never match a
+            # file; leaving that unchecked here would let an edit walk a committed
+            # schema into exactly that state, where it stays live, claims nothing, and
+            # says nothing about why.
+            if not patterns and row["status"] == SchemaStatus.COMMITTED.value:
+                raise Invalid(
+                    "a committed schema needs at least one filename pattern — "
+                    "it would claim no file at all"
+                )
+            patch["filename_patterns_json"] = _dump_patterns(patterns)
+
+        def _moves(column: str) -> bool:
+            """Whether this patch actually changes the column, rather than merely
+            mentioning it.
+
+            The Studio PATCHes its whole metadata form on every save, so a pattern-only
+            edit arrives carrying every other field at its current value. Testing for
+            presence sent a committed schema back to draft for an edit that changed
+            nothing about how the file is read — and the person then had to re-commit to
+            undo a revert nobody asked for.
+
+            A null never counts, matching the UPDATE below: it skips nulls rather than
+            writing them, so a field the caller left empty is not a change either.
+            """
+            if column not in patch or patch[column] is None:
+                return False
+            if column == "has_header":
+                return bool(patch[column]) != bool(row[column])
+            return patch[column] != row[column]
+
+        has_changes = any(_moves(column) for column in structural) or "fields" in patch
         if row["status"] == SchemaStatus.ARCHIVED.value:
             raise NotEditable(f"input schema {schema_id} is archived and read-only")
         if has_changes and row["status"] == SchemaStatus.COMMITTED.value:
             _revert_input_to_draft(conn, row, user)
-
-        if patch.get("filename_pattern") is not None:
-            _require_valid_regex(patch["filename_pattern"])
 
         if patch.get("precondition_sql"):
             result = duckdb_util.check_precondition(
@@ -956,8 +1021,8 @@ def commit_input(schema_id: int, user: dict[str, Any] | None = None) -> dict[str
             raise NotEditable("an archived schema cannot be re-committed")
         if row["master_schema_id"] is None:
             raise Invalid("select an output master schema before committing")
-        if not row["filename_pattern"]:
-            raise Invalid("a schema with no filename_pattern can never match a file")
+        if not filename_patterns(row):
+            raise Invalid("a schema with no filename pattern can never match a file")
 
         warnings = _blocking(conn, row)
 
@@ -982,7 +1047,16 @@ def commit_input(schema_id: int, user: dict[str, Any] | None = None) -> dict[str
                  user["id"] if user else None, schema_id),
             )
         except sqlite3.IntegrityError as exc:
-            # The 4-column UNIQUE (§3.8): a concurrent commit already took this version.
+            # Two different UNIQUEs can fire here and they mean opposite things: the
+            # lineage index is a race with another commit, while system_name is two
+            # schemas that genuinely want one identity. Telling the second one it lost
+            # a race sends the reader looking for a concurrent user who does not exist.
+            if "system_name" in str(exc):
+                raise Invalid(
+                    f"{system_name} already exists — another schema of this vendor and "
+                    "output master reads the same shape. Give one of them a distinct "
+                    "vendor name."
+                ) from exc
             raise Invalid(
                 "another commit of this lineage won the race — reload and try again"
             ) from exc
@@ -1002,6 +1076,9 @@ def commit_input(schema_id: int, user: dict[str, Any] | None = None) -> dict[str
         return _input_row(conn, schema_id)
 
 
+#: How a feed is read, as one word for the schema's name. Comma is empty because it is
+#: the default every vendor starts from, and §3.8's own example — `acme_claims_42_v3` —
+#: is a comma feed: spelling it out would rename every schema that already exists.
 _SHAPE_TOKENS = {",": "", "\t": "tab", "|": "pipe", ";": "semi"}
 
 
@@ -1059,7 +1136,10 @@ def list_inputs(status: str | None = None, vendor: str | None = None) -> list[di
         if where:
             sql += " WHERE " + " AND ".join(where)
         sql += " ORDER BY id DESC"
-        return [dict(r) for r in conn.execute(sql, params)]
+        rows = [dict(r) for r in conn.execute(sql, params)]
+        for row in rows:
+            row["filename_patterns"] = filename_patterns(row)
+        return rows
     finally:
         conn.close()
 
@@ -1107,8 +1187,34 @@ def _input_fields(conn: sqlite3.Connection, schema_id: int) -> list[dict[str, An
     ]
 
 
+def _projected_version(conn: sqlite3.Connection, row: dict[str, Any]) -> int:
+    """The version this schema will carry once it is committed.
+
+    A draft holds `version`'s DEFAULT 1 until commit assigns the real number (§3.8).
+    That is honest in the database — a draft has no version identity yet — but it made
+    the Studio's name preview claim `acme_claims_4_v1` right up to the moment commit
+    renamed it `..._v2`. This runs the same VERSION_PEAK lookup commit runs, over the
+    same lineage tuple, so the preview and the outcome cannot disagree.
+
+    Committed and archived rows already own their number and are returned unchanged.
+    So is a draft with no output master: the lineage is incomplete, and the Studio
+    withholds the whole name until one is chosen.
+    """
+    if row["status"] != SchemaStatus.DRAFT.value or row["master_schema_id"] is None:
+        return row["version"]
+    peak = conn.execute(
+        queries.VERSION_PEAK,
+        (row["vendor"], row["master_schema_id"], row["structure_fingerprint"]),
+    ).fetchone()["peak"]
+    return (peak + 1) if peak is not None else 1
+
+
 def _input_row(conn: sqlite3.Connection, schema_id: int) -> dict[str, Any]:
     row = _require_input(conn, schema_id)
+    row["projected_version"] = _projected_version(conn, row)
+    # The API speaks a list; the column stores an object. `filename_patterns` is the
+    # only decoder, so the two can never drift apart.
+    row["filename_patterns"] = filename_patterns(row)
     row["master_schema_name"] = (
         _require_master(conn, row["master_schema_id"])["name"]
         if row["master_schema_id"] is not None
@@ -1143,7 +1249,7 @@ def _require_valid_regex(pattern: str) -> None:
     try:
         re.compile(pattern)
     except re.error as exc:
-        raise Invalid(f"filename_pattern is not a valid regex: {exc}") from exc
+        raise Invalid(f"filename pattern is not a valid regex: {exc}") from exc
 
 
 def check(schema_id: int, expression: str, kind: str = "mapping") -> duckdb_util.CheckResult:
@@ -1163,6 +1269,137 @@ def check(schema_id: int, expression: str, kind: str = "mapping") -> duckdb_util
 
 
 # ------------------------------------------------------------------- matching
+
+
+def _any_pattern_matches(row: dict[str, Any], filename: str) -> bool:
+    """Does any of a schema's naming rules claim this filename?
+
+    Any-of, not all-of: the patterns are alternatives, because one feed outlives one
+    naming convention. A committed schema carrying a pattern that no longer compiles
+    skips that pattern rather than taking the whole scan down — the other patterns, and
+    every other schema, still get their answer.
+    """
+    for pattern in filename_patterns(row):
+        try:
+            if re.fullmatch(pattern, filename) is not None:
+                return True
+        except re.error:
+            continue
+    return False
+
+
+def attach_file(
+    file_id: int,
+    schema_id: int,
+    add_pattern: str | None = None,
+    user: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Claim a file for a committed schema by hand, and optionally teach the schema the
+    naming rule that would have claimed it (§3.5's `match_method='human'`).
+
+    This exists because the three factors are not equally reliable. Structure and format
+    are read from the bytes; the filename pattern is a guess generalised from whichever
+    file the schema was drafted from, and a vendor renaming `acme_claims_0818.csv` to
+    `acme_claims_2026-08-21.csv` breaks it while changing nothing about the data. The
+    file still has to *fit* — same structure, same format — so this resolves a naming
+    mismatch and never overrides the evidence.
+
+    Adding a pattern does not send the schema back to draft, unlike every other edit
+    (§3.8). Nothing about how the file is read changes, and reverting would un-claim the
+    files the schema already handles — the opposite of what attaching one more asks for.
+    """
+    with connection.transaction() as conn:
+        file_row = conn.execute(
+            "SELECT * FROM inbox_files WHERE id = ?", (file_id,)
+        ).fetchone()
+        if file_row is None:
+            raise NotFound(f"file {file_id} not found")
+        file_row = dict(file_row)
+        if file_row["input_schema_id"] is not None:
+            raise Invalid(
+                f"{file_row['original_filename']} is already matched to a schema"
+            )
+        if not file_row["fingerprint_json"]:
+            raise Invalid(f"{file_row['original_filename']} has no fingerprint to check")
+
+        row = _require_input(conn, schema_id)
+        if row["status"] != SchemaStatus.COMMITTED.value:
+            raise NotEditable(
+                f"{row['system_name'] or 'this schema'} is a {row['status']} — only a "
+                "committed schema can claim a file"
+            )
+
+        # The evidence still has to agree. A human may correct a name; nobody may
+        # declare that a pipe-delimited file is readable by a comma schema.
+        fp = json.loads(file_row["fingerprint_json"])
+        structure = fingerprint.structure_fingerprint(fp)
+        if structure != row["structure_fingerprint"]:
+            raise Invalid(
+                f"{file_row['original_filename']} has structure {structure or 'none'}, "
+                f"but this schema reads {row['structure_fingerprint']}"
+            )
+        if fingerprint.file_format(fp) != row["file_format"]:
+            raise Invalid(
+                f"{file_row['original_filename']} is "
+                f"{fingerprint.file_format(fp)}, but this schema reads {row['file_format']}"
+            )
+
+        if add_pattern:
+            _require_valid_regex(add_pattern)
+            if re.fullmatch(add_pattern, file_row["original_filename"]) is None:
+                raise Invalid(
+                    f"{add_pattern} does not match {file_row['original_filename']} — "
+                    "a pattern added here should at least claim the file it came from"
+                )
+            patterns = filename_patterns(row)
+            if add_pattern not in patterns:
+                patterns.append(add_pattern)
+                conn.execute(
+                    "UPDATE input_schemas SET filename_patterns_json = ? WHERE id = ?",
+                    (_dump_patterns(patterns), schema_id),
+                )
+
+        conn.execute(
+            "UPDATE inbox_files SET status = ?, match_method = ?, match_confidence = NULL, "
+            "input_schema_id = ? WHERE id = ?",
+            (InboxFileStatus.MATCHED.value, MatchMethod.HUMAN.value, schema_id, file_id),
+        )
+
+        actor, actor_user_id = _actor(user)
+        event_service.record(
+            conn,
+            actor=actor,
+            actor_user_id=actor_user_id,
+            verb=EventVerb.MATCHED,
+            object_type=EventObjectType.FILE,
+            object_id=file_id,
+            summary=(
+                f"{_who(user)} matched {file_row['original_filename']} "
+                f"to {row['system_name']}"
+            ),
+            detail={
+                "input_schema_id": schema_id,
+                "match_method": MatchMethod.HUMAN.value,
+                "added_pattern": add_pattern,
+            },
+        )
+        if add_pattern:
+            event_service.record(
+                conn,
+                actor=actor,
+                actor_user_id=actor_user_id,
+                verb=EventVerb.EDITED,
+                object_type=EventObjectType.INPUT_SCHEMA,
+                object_id=schema_id,
+                summary=f"{row['system_name']} also claims files matching {add_pattern}",
+                detail={"added_pattern": add_pattern,
+                        "learned_from": file_row["original_filename"]},
+            )
+            # The new rule is retroactive: anything else already waiting that this
+            # pattern claims should not need a second trip through the same dialog.
+            rematch_unclaimed(conn)
+
+        return _input_row(conn, schema_id)
 
 
 def find_match(
@@ -1192,12 +1429,7 @@ def find_match(
             continue
         if candidate["file_format"] != file_format:
             continue
-        try:
-            if re.fullmatch(candidate["filename_pattern"], filename) is None:
-                continue
-        except re.error:
-            # A committed schema with a broken pattern matches nothing rather than
-            # taking the whole scan down with it.
+        if not _any_pattern_matches(candidate, filename):
             continue
         agreed.append(candidate)
 

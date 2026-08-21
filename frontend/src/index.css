@@ -815,6 +815,10 @@ body {
 /* ---------------------------------------------------------------- draft form */
 
 .draft-form {
+  /* Same as .attach-form: sits below a complete row, never wrapped between its
+     buttons. Harmless on today's rows, which have nothing after it, and it stops the
+     next control added there from being stranded on its own line. */
+  order: 1;
   flex-basis: 100%;
   display: flex;
   align-items: flex-end;
@@ -1184,6 +1188,77 @@ button.primary:disabled { opacity: 0.5; cursor: default; }
 }
 
 /* ------------------------------------------------- attach + filename patterns (§3.8) */
+
+/* Attaching a file to a schema expands a row into a form, exactly as drafting one does
+   on the Schemas page — so it is the same object: full-width panel inside the row,
+   controls on one baseline, primary action at the far right. `order` keeps it below the
+   row's own buttons; without it the wrapped form lands between them and the trash icon
+   is stranded on a line of its own. */
+.attach-form {
+  order: 1;
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 12px;
+  margin-top: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* Same label-over-control unit as the Studio's metadata form. */
+.attach-field { display: grid; gap: 5px; font-size: 12px; color: var(--text-dim); }
+.attach-field.is-grow { flex: 1 1 280px; min-width: 0; }
+
+.attach-form select,
+.attach-form input[type="text"],
+.attach-field input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.attach-form select { min-width: 200px; appearance: auto; cursor: pointer; }
+.attach-field input.is-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.attach-field input:disabled { opacity: 0.5; }
+.attach-form select:focus,
+.attach-field input:focus { outline: none; border-color: var(--accent); }
+
+/* The checkbox governs the field above it, so it sits on its own line under the
+   controls rather than competing with them for the baseline. */
+.attach-learn {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.attach-learn input { accent-color: var(--accent); }
+
+.attach-note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+  max-width: 72ch;
+}
+
+/* One feed can answer to several names, so the naming rule is a list of rows rather
+   than a single field. */
+.pattern-list { display: flex; flex-direction: column; gap: 8px; }
+.pattern-row { display: flex; align-items: center; gap: 6px; }
 
 .metadata-label {
   display: block;

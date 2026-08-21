@@ -52,6 +52,12 @@ export interface InboxFile {
   /** Null for a deterministic match — a regex either matched or it did not. */
   match_confidence: number | null;
   input_schema_id: number | null;
+  /** What this filename generalises to, offered when attaching the file to a schema by
+   *  hand. Derived server-side so the dialog and the drafting path agree on the rule. */
+  suggested_filename_pattern: string | null;
+  /** The matcher's structural factor. Equal values mean a schema can read this file —
+   *  the hash covers the delimiter and format, not just the column names. */
+  structure_fingerprint: string | null;
 }
 
 export interface AddResult {
@@ -191,6 +197,9 @@ export interface InputSchema {
   /** Empty on a draft that has not been assigned an output master yet. */
   master_schema_id: number | null;
   version: number;
+  /** What `version` becomes at commit. A draft carries the stored DEFAULT 1 until then,
+   *  so the name preview reads this instead and shows the name commit will assign. */
+  projected_version: number;
   status: SchemaStatus;
   file_format: FileFormat;
   delimiter: string | null;
@@ -201,7 +210,9 @@ export interface InputSchema {
   row_width: number | null;
   ncols: number | null;
   structure_fingerprint: string | null;
-  filename_pattern: string | null;
+  /** Every naming rule this schema claims files by. A list because one feed outlives
+   *  one naming convention — a vendor switching date formats has not become a new feed. */
+  filename_patterns: string[];
   precondition_sql: string | null;
   autonomy_override: string | null;
   source_file_id: number | null;

@@ -22,7 +22,7 @@ import type { ApiError, BlockingField, GateResult, InputField, InputFieldInput, 
 
 type MetadataDraft = Pick<InputSchema,
   'vendor' | 'master_schema_id' | 'file_format' | 'delimiter' | 'quote_char' | 'has_header' | 'skip_rows' |
-  'encoding' | 'row_width' | 'ncols' | 'filename_pattern' | 'precondition_sql'>;
+  'encoding' | 'row_width' | 'ncols' | 'filename_patterns' | 'precondition_sql'>;
 
 const STEPS = ['File metadata', 'Source columns', 'Mappings'];
 const SOURCE_TYPES = ['VARCHAR', 'INTEGER', 'BIGINT', 'DECIMAL(18,2)', 'DOUBLE', 'BOOLEAN', 'DATE', 'TIMESTAMP'];
@@ -39,7 +39,7 @@ function metadataDraft(schema: InputSchema): MetadataDraft {
     encoding: schema.encoding,
     row_width: schema.row_width,
     ncols: schema.ncols,
-    filename_pattern: schema.filename_pattern,
+    filename_patterns: schema.filename_patterns,
     precondition_sql: schema.precondition_sql,
   };
 }
@@ -52,7 +52,52 @@ function generatedSchemaName(schema: InputSchema, values: MetadataDraft, masters
   if (values.master_schema_id === null) return 'Generated after an output master is selected';
   const master = (masters.find((item) => item.id === values.master_schema_id)?.name ?? schema.master_schema_name ?? 'master').replace(/_master$/, '');
   const size = values.file_format === 'fixed' ? values.row_width ?? 0 : values.ncols ?? 0;
-  return `${values.vendor}_${master}_${size}_v${schema.version}`;
+  // projected_version, not version: a draft stores 1 until commit runs the versioning
+  // rule, and previewing the stored value promises a name the commit then overwrites.
+  return `${values.vendor}_${master}_${size}_v${schema.projected_version}`;
+}
+
+/** The naming rules a schema claims files by (§3.8). A list, not a field, because one
+ *  feed outlives one naming convention: when a vendor renames acme_claims_0818.csv to
+ *  acme_claims_2026-08-21.csv it is the same feed, and no single regex covers both
+ *  without also covering names nobody meant. Rows are usually added by attaching a file
+ *  from the Inbox; this is where they are corrected or removed. */
+function PatternList({
+  patterns,
+  onChange,
+}: {
+  patterns: string[];
+  onChange: (patterns: string[]) => void;
+}) {
+  const set = (i: number, value: string) => onChange(patterns.map((p, n) => (n === i ? value : p)));
+
+  return (
+    <div className="pattern-list">
+      {patterns.length === 0 && (
+        <p className="panel-note">No pattern — this schema will never claim a file.</p>
+      )}
+      {patterns.map((pattern, i) => (
+        <div className="pattern-row" key={i}>
+          <input
+            className="cell-input is-mono"
+            value={pattern}
+            spellCheck={false}
+            aria-label={`Filename pattern ${i + 1}`}
+            onChange={(e) => set(i, e.target.value)}
+          />
+          <button
+            className="icon-btn is-danger"
+            title="Remove this pattern"
+            aria-label={`Remove pattern ${i + 1}`}
+            onClick={() => onChange(patterns.filter((_, n) => n !== i))}
+          >
+            🗑
+          </button>
+        </div>
+      ))}
+      <button className="link" onClick={() => onChange([...patterns, ''])}>+ add pattern</button>
+    </div>
+  );
 }
 
 function MasterPicker({
@@ -133,7 +178,10 @@ function Metadata({
   if (schema.file_format === 'csv') rows.push(['Delimiter', schema.delimiter === '\t' ? '\\t (tab)' : (schema.delimiter ?? '—')]);
   if (schema.file_format !== 'parquet') rows.push(['Header row', schema.has_header ? 'yes' : 'no'], ['Encoding', schema.encoding], ['Skip rows', String(schema.skip_rows)]);
   rows.push([schema.file_format === 'fixed' ? 'Row width' : 'Columns', (schema.file_format === 'fixed' ? schema.row_width : schema.ncols)?.toString() ?? '—']);
-  rows.push(['Filename pattern', schema.filename_pattern ?? '—']);
+  rows.push([
+    schema.filename_patterns.length > 1 ? 'Filename patterns' : 'Filename pattern',
+    schema.filename_patterns.join('  ·  ') || '—',
+  ]);
 
   return (
     <div className="panel">
@@ -163,7 +211,13 @@ function Metadata({
             <input type="number" min="1" value={values.ncols ?? ''} onChange={(e) => onChange({ ncols: Number(e.target.value) || null })} />
           </label>}
           {values.file_format !== 'parquet' && <label className="metadata-check"><input type="checkbox" checked={values.has_header} onChange={(e) => onChange({ has_header: e.target.checked })} /> Header row</label>}
-          <label className="metadata-wide">Filename pattern<input value={values.filename_pattern ?? ''} placeholder="Optional" onChange={(e) => onChange({ filename_pattern: e.target.value || null })} /></label>
+          <div className="metadata-wide">
+            <span className="metadata-label">Filename patterns</span>
+            <PatternList
+              patterns={values.filename_patterns}
+              onChange={(filename_patterns) => onChange({ filename_patterns })}
+            />
+          </div>
           <label className="metadata-wide">Precondition<textarea value={values.precondition_sql ?? ''} placeholder="Filter input rows (optional)" rows={3} onChange={(e) => onChange({ precondition_sql: e.target.value || null })} /></label>
         </div>
       ) : (
@@ -336,9 +390,22 @@ function InputStudio({ schemaId, editing }: { schemaId: number; editing: boolean
   const saveMetadata = async (): Promise<boolean> => {
     if (!metadata || !metadataDirty) return true;
     setBusy(true);
+    const before = schema?.filename_patterns ?? [];
     try {
-      await acceptSaved(await api.patchInput(schemaId, metadata));
-      pushToast({ tone: 'success', title: 'Metadata saved' });
+      const saved = await api.patchInput(schemaId, metadata);
+      await acceptSaved(saved);
+      // A pattern edit changes nothing you can see on this page — the grid, the fields
+      // and the header all look identical afterwards. Say what the schema now claims,
+      // or removing a name reads as the save having done nothing at all.
+      const patternsMoved =
+        JSON.stringify(before) !== JSON.stringify(saved.filename_patterns);
+      pushToast({
+        tone: 'success',
+        title: 'Metadata saved',
+        lines: patternsMoved
+          ? [`Now claims files named ${saved.filename_patterns.join('  or  ')}`]
+          : undefined,
+      });
       return true;
     } catch (err) {
       pushToast({ tone: 'error', title: 'Save failed', lines: [(err as ApiError).detail], sticky: true });
@@ -407,7 +474,7 @@ function InputStudio({ schemaId, editing }: { schemaId: number; editing: boolean
         title: `Committed ${committed.system_name}`,
         lines: warnings.length
           ? [`Warning: ${warnings.map((warning) => warning.name).join(', ')} not mapped.`]
-          : [`Files matching ${committed.filename_pattern} will now be claimed automatically.`],
+          : [`Files matching ${committed.filename_patterns.join(' or ')} will now be claimed automatically.`],
       });
     } catch (err) {
       pushToast({ tone: 'error', title: 'Commit refused', lines: [(err as ApiError).detail], sticky: true });

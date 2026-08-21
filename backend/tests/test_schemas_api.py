@@ -496,3 +496,75 @@ def test_a_master_field_can_be_renamed_retyped_and_reordered_in_one_save(
     assert [m["master_field_name"] for m in
             client.get(f"/api/schemas/input/{schema['id']}").json()["mappings"]] == [
         "plan_code", "date_of_birth", "member_id"]
+
+
+# ------------------------------------------------- attaching a renamed delivery (§3.5)
+
+
+def _renamed(client: TestClient, sandbox: Path, name: str) -> dict:
+    """The same feed under a naming convention the committed pattern does not know."""
+    path = sandbox / name
+    path.write_text("claim_id,member_id,dob,paid_amt\nC006,M105,1983-02-19,410.00\n")
+    return _added_file(client, path)
+
+
+def test_the_file_list_carries_what_the_attach_dialog_needs(
+    client: TestClient, sandbox: Path, csv_file: Path
+) -> None:
+    """Regression: both of these are derived server-side and were declared on the model
+    but never passed by `from_row`, so every file serialized them as null. The dialog
+    filters schemas on `structure_fingerprint`, so a null there meant it offered nothing
+    and told the user no schema could read the file — while one could."""
+    _added_file(client, csv_file)
+
+    row = client.get("/api/inbox/files").json()[0]
+
+    assert row["structure_fingerprint"] is not None
+    assert row["structure_fingerprint"].startswith("hdr:")
+    assert row["suggested_filename_pattern"] == r"^acme_claims_\d+\.csv$"
+
+
+def test_a_renamed_file_attaches_to_the_schema_that_reads_its_shape(
+    client: TestClient, sandbox: Path, csv_file: Path
+) -> None:
+    schema = _draft(client, csv_file)
+    committed = client.post(f"/api/schemas/input/{schema['id']}/commit").json()
+    renamed = _renamed(client, sandbox, "acme_claims_2026-08-21.csv")
+
+    # What the dialog does: offer schemas whose structure matches this file's.
+    assert renamed["structure_fingerprint"] == committed["structure_fingerprint"]
+
+    res = client.post(
+        f"/api/inbox/files/{renamed['id']}/attach",
+        json={"input_schema_id": committed["id"],
+              "add_pattern": renamed["suggested_filename_pattern"]},
+    )
+
+    assert res.status_code == 200, res.text
+    after = res.json()
+    assert after["filename_patterns"] == [
+        r"^acme_claims_\d+\.csv$", r"^acme_claims_\d+\-\d+\-\d+\.csv$",
+    ]
+    assert after["status"] == "committed"
+
+    file_row = next(f for f in client.get("/api/inbox/files").json() if f["id"] == renamed["id"])
+    assert file_row["match_method"] == "human"
+    assert file_row["input_schema_id"] == committed["id"]
+
+
+def test_attaching_a_file_that_does_not_fit_is_refused(
+    client: TestClient, sandbox: Path, csv_file: Path
+) -> None:
+    schema = _draft(client, csv_file)
+    committed = client.post(f"/api/schemas/input/{schema['id']}/commit").json()
+    piped = sandbox / "acme_claims_0820.txt"
+    piped.write_text("claim_id|member_id|dob|paid_amt\nC007|M106|1995-09-08|64.30\n")
+    other = _added_file(client, piped)
+
+    res = client.post(
+        f"/api/inbox/files/{other['id']}/attach",
+        json={"input_schema_id": committed["id"]},
+    )
+
+    assert res.status_code == 400, res.text
+    assert "structure" in res.json()["detail"]

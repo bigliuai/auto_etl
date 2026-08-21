@@ -8,12 +8,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ActivityFeed } from '../components/inbox/ActivityFeed';
+import { AttachForm } from '../components/inbox/AttachForm';
 import { FilePicker } from '../components/inbox/FilePicker';
 import { AppShell, PageHead, STAGES } from '../components/common/AppShell';
 import { StatusPill } from '../components/common/StatusPill';
-import { inbox } from '../lib/api';
+import { inbox, schemas as schemaApi } from '../lib/api';
 import { useStore } from '../store';
-import type { ApiError, InboxFile } from '../lib/types';
+import type { ApiError, InboxFile, InputSchema } from '../lib/types';
 
 function describeFile(file: InboxFile): string {
   const fp = file.fingerprint;
@@ -29,11 +30,19 @@ export default function Inbox() {
   const pushToast = useStore((s) => s.pushToast);
   const navigate = useNavigate();
   const [files, setFiles] = useState<InboxFile[]>([]);
+  const [inputs, setInputs] = useState<InputSchema[]>([]);
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
+  const [attaching, setAttaching] = useState<number | null>(null);
 
   const refresh = useCallback(async () => {
-    await Promise.all([loadFeed(), inbox.files(200).then(setFiles)]);
+    await Promise.all([
+      loadFeed(),
+      inbox.files(200).then(setFiles),
+      // Only needed by the attach dialog, but fetched with the list so opening it does
+      // not stall on a request.
+      schemaApi.inputs().then(setInputs).catch(() => setInputs([])),
+    ]);
   }, [loadFeed]);
 
   useEffect(() => {
@@ -93,10 +102,39 @@ export default function Inbox() {
                     <span className="row-sub">{describeFile(file)}</span>
                   </div>
                   <StatusPill status={file.status} />
-                  {file.input_schema_id && (
+                  {file.input_schema_id ? (
                     <button className="link" onClick={() => navigate(`/schema/${file.input_schema_id}`)}>
                       View schema →
                     </button>
+                  ) : (
+                    // Nothing claimed this file, so the row would otherwise be a dead
+                    // end: a status pill and no way to act on it. The drafting itself
+                    // stays on Schemas — stage 2 owns it, and one copy of that form is
+                    // enough — so this is a link to the file's own row there.
+                    file.match_method === 'none' && (
+                      <>
+                        {/* Two ways out of the same dead end: this file is a feed
+                            nobody has described yet, or one an existing schema would
+                            claim if its name were recognised. */}
+                        <button
+                          className="link"
+                          onClick={() => setAttaching(attaching === file.id ? null : file.id)}
+                        >
+                          {attaching === file.id ? 'Cancel' : 'Attach to schema →'}
+                        </button>
+                        <button className="link" onClick={() => navigate(`/schemas?draft=${file.id}`)}>
+                          Draft schema →
+                        </button>
+                      </>
+                    )
+                  )}
+                  {attaching === file.id && (
+                    <AttachForm
+                      file={file}
+                      schemas={inputs}
+                      waiting={files.filter((f) => f.match_method === 'none')}
+                      onAttached={() => { setAttaching(null); void refresh(); }}
+                    />
                   )}
                   {confirmDelete === file.id ? (
                     <span className="row-actions is-confirming">

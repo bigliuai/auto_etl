@@ -11,16 +11,37 @@ is what makes "no copies" achievable, and it is the only way in.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
-from ...models.inbox import AddRequest, AddResult, DirListingOut, InboxFileOut
-from ...services import intake
+from ...models.inbox import (
+    AddRequest,
+    AddResult,
+    AttachRequest,
+    DirListingOut,
+    InboxFileOut,
+)
+from ...models.schemas import InputSchemaOut
+from ...services import fingerprint, intake, schema_service
 from .auth import current_user
 
 router = APIRouter(prefix="/inbox", tags=["inbox"])
 fs_router = APIRouter(prefix="/fs", tags=["inbox"])
+
+
+def _schema_http(exc: schema_service.SchemaError) -> HTTPException:
+    """Attach is an inbox route that fails for schema reasons, so it borrows the schema
+    router's mapping rather than inventing a second one: missing is 404, a draft or
+    archived schema is 409, a file that does not fit is 400."""
+    if isinstance(exc, schema_service.NotFound):
+        code = status.HTTP_404_NOT_FOUND
+    elif isinstance(exc, schema_service.NotEditable):
+        code = status.HTTP_409_CONFLICT
+    else:
+        code = status.HTTP_400_BAD_REQUEST
+    return HTTPException(status_code=code, detail=str(exc))
 
 
 def _http(exc: intake.IntakeError) -> HTTPException:
@@ -60,7 +81,7 @@ def add(body: AddRequest, user: dict[str, Any] = Depends(current_user)) -> AddRe
     return AddResult(
         source_path=result["source_path"],
         scanned=result["scanned"],
-        added=[InboxFileOut.from_row(r) for r in result["added"]],
+        added=[_out(r) for r in result["added"]],
         duplicates=result["duplicates"],
         rejected=result["rejected"],
     )
@@ -82,7 +103,49 @@ def list_files(
         ).fetchall()
     finally:
         conn.close()
-    return [InboxFileOut.from_row(dict(r)) for r in rows]
+    return [_out(dict(r)) for r in rows]
+
+
+def _out(row: dict[str, Any]) -> InboxFileOut:
+    """The one place this module turns an inbox row into a response.
+
+    Two of the fields are derived rather than stored — the pattern this filename
+    generalises to, and the structural factor the attach dialog filters schemas by —
+    and deriving them at one call site but not the other is exactly the bug that
+    shipped: `/inbox/files` carried them, `/inbox/add` returned nulls, and a file
+    attached right after adding looked readable by no schema at all.
+
+    Derived rather than stored because both are pure functions of columns already on
+    the row. Storing them would mean two more things to keep in step with a file that
+    can be re-fingerprinted at any time.
+    """
+    raw = row.get("fingerprint_json")
+    row["suggested_filename_pattern"] = schema_service.suggest_filename_pattern(
+        row["original_filename"]
+    )
+    row["structure_fingerprint"] = (
+        fingerprint.structure_fingerprint(json.loads(raw)) if raw else None
+    )
+    return InboxFileOut.from_row(row)
+
+
+@router.post("/files/{file_id}/attach", response_model=InputSchemaOut)
+def attach_file(
+    file_id: int, body: AttachRequest, user: dict[str, Any] = Depends(current_user)
+) -> InputSchemaOut:
+    """Match a file to a committed schema by hand, optionally teaching the schema the
+    naming rule that would have claimed it (§3.5's `match_method='human'`).
+
+    Returns the schema rather than the file: the caller already knows which file it
+    attached, and the updated pattern list is the part it needs to render.
+    """
+    try:
+        row = schema_service.attach_file(
+            file_id, body.input_schema_id, body.add_pattern, user=user
+        )
+    except schema_service.SchemaError as exc:
+        raise _schema_http(exc) from exc
+    return InputSchemaOut.from_row(row, row["fields"], row["mappings"])
 
 
 @router.delete("/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)

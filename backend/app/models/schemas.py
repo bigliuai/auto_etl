@@ -244,7 +244,9 @@ class InputSchemaPatch(BaseModel):
     encoding: str | None = None
     row_width: int | None = None
     ncols: int | None = None
-    filename_pattern: str | None = None
+    #: Every naming rule the schema claims files by, replacing the list wholesale.
+    #: One feed outlives one naming convention, so this is a list rather than a regex.
+    filename_patterns: list[str] | None = None
     precondition_sql: str | None = None
     autonomy_override: str | None = None
     fields: list[InputFieldIn] | None = None
@@ -257,6 +259,10 @@ class InputSchemaOut(BaseModel):
     vendor: str
     master_schema_id: int | None = None
     version: int
+    #: What `version` will become at commit. Equal to `version` for a row that already
+    #: owns its number; for a draft it is the answer the versioning rule would give
+    #: today, so the Studio's name preview matches the name commit assigns.
+    projected_version: int = 1
     status: SchemaStatus
     file_format: FileFormat
     delimiter: str | None = None
@@ -267,7 +273,7 @@ class InputSchemaOut(BaseModel):
     row_width: int | None = None
     ncols: int | None = None
     structure_fingerprint: str | None = None
-    filename_pattern: str | None = None
+    filename_patterns: list[str] = []
     precondition_sql: str | None = None
     autonomy_override: str | None = None
     source_file_id: int | None = None
@@ -292,6 +298,9 @@ class InputSchemaOut(BaseModel):
             vendor=row["vendor"],
             master_schema_id=row["master_schema_id"],
             version=row["version"],
+            # The list view builds rows straight from SQL and has no projection on
+            # them; there, the stored version is the honest answer.
+            projected_version=row.get("projected_version") or row["version"],
             status=SchemaStatus(row["status"]),
             file_format=FileFormat(row["file_format"]),
             delimiter=row["delimiter"],
@@ -302,7 +311,7 @@ class InputSchemaOut(BaseModel):
             row_width=row["row_width"],
             ncols=row["ncols"],
             structure_fingerprint=row["structure_fingerprint"],
-            filename_pattern=row["filename_pattern"],
+            filename_patterns=row.get("filename_patterns", []),
             precondition_sql=row["precondition_sql"],
             autonomy_override=row["autonomy_override"],
             source_file_id=row["source_file_id"],
