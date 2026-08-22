@@ -14,7 +14,7 @@ pip install "pymongo>=4.7"
 
 echo ""
 echo "=== 3. Verifying connection ==="
-python3 -c "
+python -c "
 from pymongo import MongoClient
 client = MongoClient('mongodb://localhost:27017', serverSelectionTimeoutMS=3000)
 client.admin.command('ping')
