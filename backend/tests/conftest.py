@@ -8,6 +8,7 @@ means a test run can never touch the developer's real data/ tree.
 from __future__ import annotations
 
 import sys
+import uuid
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.core import config          # noqa: E402
-from app.db import connection        # noqa: E402
+from app.db import connection, mongo # noqa: E402
 
 
 @pytest.fixture
@@ -35,6 +36,18 @@ def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
     connection.init_db()
     return root
+
+
+@pytest.fixture(autouse=True)
+def mongo_test_db(monkeypatch: pytest.MonkeyPatch):
+    """Point MongoDB at an isolated test database, dropped after the test."""
+    test_db_name = f"autoetl_test_{uuid.uuid4().hex[:8]}"
+    monkeypatch.setattr(config, "MONGO_DB", test_db_name)
+    mongo.close()  # reset any cached client/db reference
+    mongo.ensure_indexes()
+    yield test_db_name
+    mongo.get_client().drop_database(test_db_name)
+    mongo.close()
 
 
 @pytest.fixture

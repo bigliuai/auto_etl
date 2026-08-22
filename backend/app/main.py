@@ -15,14 +15,16 @@ from fastapi import FastAPI
 
 from .api import api_router, errors
 from .core import config
-from .db import connection
+from .db import connection, mongo
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     config.ensure_dirs()
     connection.init_db()
+    mongo.ensure_indexes()
     yield
+    mongo.close()
 
 
 def create_app() -> FastAPI:

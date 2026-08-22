@@ -15,8 +15,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-from ..core import config
-from ..db import connection
+from ..core import clock
+from ..db import connection, mongo
 from ..models.enums import EventActor, EventObjectType, EventVerb
 from ..models.proposals import PROPOSAL_SCHEMAS
 from . import event_service
@@ -57,11 +57,6 @@ def test_filename_pattern(pattern: str) -> dict[str, Any]:
     return {"valid": True, "error": None, "matches": matches, "total": len(names)}
 
 
-def _proposal_dir(task: str) -> Path:
-    d = config.PROPOSALS_DIR / task
-    d.mkdir(parents=True, exist_ok=True)
-    return d
-
 
 def _proposal_key(task: str, proposal: Any) -> str:
     """The filename one proposal lands under — stable per target, so a later revision
@@ -88,11 +83,11 @@ def _object_id(task: str, proposal: Any) -> int:
     return proposal.job_id  # repair
 
 
-def write_proposal(task: str, body: dict[str, Any]) -> Path:
+def write_proposal(task: str, body: dict[str, Any]) -> dict[str, Any]:
     """The only write channel (design §4.2, §6, §7). Validates `body` against the
-    task's strict proposal schema and drops it into `data/proposals/<task>/`. A
-    proposal that fails validation raises `pydantic.ValidationError` — a failed
-    attempt for the caller to revise, never a stored file.
+    task's strict proposal schema and upserts into MongoDB. A proposal that fails
+    validation raises `pydantic.ValidationError` — a failed attempt for the caller
+    to revise, never a stored document.
 
     Also the structured-output mechanism for `bridge` mode: OpenClaw's Gateway
     ignores `response_format`, so this is the single tool call a model is forced
@@ -103,8 +98,16 @@ def write_proposal(task: str, body: dict[str, Any]) -> Path:
         raise Invalid(f"unknown task {task!r}")
 
     proposal = schema_cls.model_validate(body)  # raises pydantic.ValidationError
-    path = _proposal_dir(task) / f"{_proposal_key(task, proposal)}.json"
-    path.write_text(proposal.model_dump_json(indent=2), encoding="utf-8")
+    key = _proposal_key(task, proposal)
+    doc = proposal.model_dump()
+    now = clock.iso_now()
+
+    mongo.proposals_collection().update_one(
+        {"task": task, "key": key},
+        {"$set": {**doc, "task": task, "key": key, "updated_at": now},
+         "$setOnInsert": {"created_at": now}},
+        upsert=True,
+    )
 
     with connection.transaction() as conn:
         event_service.record(
@@ -115,6 +118,23 @@ def write_proposal(task: str, body: dict[str, Any]) -> Path:
             object_id=_object_id(task, proposal),
             summary=f"agent proposed a {task} fix" if task == "repair"
             else f"agent proposed {task}: {proposal.rationale.splitlines()[0][:120]}",
-            detail={"task": task, "path": str(path)},
+            detail={"task": task, "key": key},
         )
-    return path
+    return {"task": task, "key": key}
+
+
+def get_proposal(task: str, key: str) -> dict[str, Any] | None:
+    """Read one proposal back by task and key."""
+    doc = mongo.proposals_collection().find_one(
+        {"task": task, "key": key}, {"_id": 0}
+    )
+    return dict(doc) if doc else None
+
+
+def list_proposals(task: str | None = None) -> list[dict[str, Any]]:
+    """List proposals, optionally filtered by task type."""
+    query: dict[str, Any] = {"task": task} if task else {}
+    return [
+        {k: v for k, v in doc.items() if k != "_id"}
+        for doc in mongo.proposals_collection().find(query).sort("updated_at", -1)
+    ]

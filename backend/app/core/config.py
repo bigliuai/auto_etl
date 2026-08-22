@@ -81,6 +81,12 @@ SCAN_MAX_FILES = int(os.environ.get("AUTOETL_SCAN_MAX_FILES", "25"))
 JOB_CONCURRENCY = int(os.environ.get("AUTOETL_JOB_CONCURRENCY", "2"))
 
 
+# ---------------------------------------------------------------- mongodb
+
+MONGO_URI = os.environ.get("AUTOETL_MONGO_URI", "mongodb://localhost:27017")
+MONGO_DB  = os.environ.get("AUTOETL_MONGO_DB", "autoetl")
+
+
 # ---------------------------------------------------------------- auth
 
 SESSION_COOKIE = "autoetl_session"

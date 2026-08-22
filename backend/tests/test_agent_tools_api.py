@@ -216,9 +216,16 @@ def test_write_proposal_writes_a_validated_identify_proposal(
     }
     res = client.post("/api/agent-tools/write_proposal", json={"task": "identify", "body": body})
     assert res.status_code == 200, res.text
-    path = Path(res.json()["path"])
-    assert path.exists()
-    assert path.parent == data_dir / "proposals" / "identify"
+    result = res.json()
+    assert result["task"] == "identify"
+    assert result["key"] == f"file-{file_row['id']}"
+
+    # Verify it's readable via the GET endpoint
+    get_res = client.get(f"/api/agent-tools/proposals/identify/{result['key']}")
+    assert get_res.status_code == 200, get_res.text
+    doc = get_res.json()
+    assert doc["vendor"] == "acme"
+    assert doc["confidence"] == "high"
 
     feed = client.get("/api/feed").json()
     assert any("agent proposed identify" in e["summary"] for e in feed["events"])
@@ -230,7 +237,9 @@ def test_write_proposal_rejects_a_malformed_map_proposal(client: TestClient, dat
         json={"task": "map", "body": {"input_schema_id": 1}},  # missing required fields
     )
     assert res.status_code == 400, res.text
-    assert not any((data_dir / "proposals").rglob("*.json"))
+    # Verify nothing was stored in MongoDB
+    list_res = client.get("/api/agent-tools/proposals", params={"task": "map"})
+    assert list_res.json() == []
 
 
 def test_write_proposal_rejects_an_unknown_task(client: TestClient) -> None:

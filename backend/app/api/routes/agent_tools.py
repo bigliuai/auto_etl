@@ -32,7 +32,7 @@ from ...models.agent_tools import (
 )
 from ...models.schemas import CheckRequest, CheckResponse
 from ...services import agent_tools_service, schema_service
-from ...services.schema_service import Invalid
+from ...services.schema_service import Invalid, NotFound
 
 router = APIRouter(prefix="/agent-tools", tags=["agent-tools"])
 
@@ -110,7 +110,22 @@ def write_proposal(body: WriteProposalIn) -> WriteProposalOut:
     422 with Pydantic's own error detail, so a model driving this tool sees exactly
     what to fix and can retry in the same turn rather than the caller crashing."""
     try:
-        path = agent_tools_service.write_proposal(body.task, body.body)
+        result = agent_tools_service.write_proposal(body.task, body.body)
     except ValidationError as exc:
         raise Invalid(f"proposal failed validation: {exc}") from exc
-    return WriteProposalOut(path=str(path))
+    return WriteProposalOut(**result)
+
+
+@router.get("/proposals")
+def list_proposals(task: str | None = Query(default=None)) -> list[dict[str, Any]]:
+    """All proposals, optionally filtered by task type."""
+    return agent_tools_service.list_proposals(task)
+
+
+@router.get("/proposals/{task}/{key}")
+def get_proposal(task: str, key: str) -> dict[str, Any]:
+    """One proposal by task and key."""
+    doc = agent_tools_service.get_proposal(task, key)
+    if doc is None:
+        raise NotFound(f"no proposal for {task}/{key}")
+    return doc

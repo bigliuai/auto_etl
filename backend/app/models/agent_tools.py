@@ -54,4 +54,5 @@ class WriteProposalIn(BaseModel):
 
 
 class WriteProposalOut(BaseModel):
-    path: str
+    task: str
+    key: str
