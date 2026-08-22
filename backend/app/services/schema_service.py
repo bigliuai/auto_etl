@@ -776,7 +776,7 @@ def update_input(
         if patch.get("precondition_sql"):
             result = duckdb_util.check_precondition(
                 patch["precondition_sql"],
-                [f["name"] for f in _input_fields(conn, schema_id)],
+                _read_as(conn, row),
                 sample_path=_sample_for(conn, row),
             )
             if not result.ok:
@@ -926,7 +926,7 @@ def set_mapping(
         if expression:
             result = duckdb_util.check_expression(
                 expression,
-                [f["name"] for f in _input_fields(conn, schema_id)],
+                _read_as(conn, row),
                 sample_path=_sample_for(conn, row),
             )
             syntax_ok = 1 if result.ok else 0
@@ -1224,6 +1224,14 @@ def _input_row(conn: sqlite3.Connection, schema_id: int) -> dict[str, Any]:
     return row
 
 
+def _read_as(conn: sqlite3.Connection, row: dict[str, Any]) -> dict[str, Any]:
+    """The schema in the shape the ETL reads a file with: parse settings plus the
+    source columns, the same bundle `job_service.run_context` hands the engine. The
+    expression checker takes it whole rather than a list of column names, so the
+    preview in the Studio and the import in the job cannot read one file two ways."""
+    return {**row, "fields": _input_fields(conn, row["id"])}
+
+
 def _sample_for(conn: sqlite3.Connection, row: dict[str, Any]) -> Path | None:
     """The sample of the file this schema was drafted from — what turns a syntax check
     into a row-1 preview."""
@@ -1250,12 +1258,12 @@ def check(schema_id: int, expression: str, kind: str = "mapping") -> duckdb_util
     storing anything. The Studio calls it on every keystroke pause."""
     with connection.read() as conn:
         row = _require_input(conn, schema_id)
-        columns = [f["name"] for f in _input_fields(conn, schema_id)]
+        schema = _read_as(conn, row)
         sample = _sample_for(conn, row)
 
     if kind == "precondition":
-        return duckdb_util.check_precondition(expression, columns, sample_path=sample)
-    return duckdb_util.check_expression(expression, columns, sample_path=sample)
+        return duckdb_util.check_precondition(expression, schema, sample_path=sample)
+    return duckdb_util.check_expression(expression, schema, sample_path=sample)
 
 
 # ------------------------------------------------------------------- matching

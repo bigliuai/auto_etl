@@ -53,13 +53,18 @@ def apply_mapping_fix(
             raise OverrideError(f"{field_name} is not an output field for this job")
         field = dict(field)
 
-        columns = [
-            row["name"] for row in conn.execute(
-                "SELECT name FROM input_fields WHERE input_schema_id = ? ORDER BY ord",
+        schema = dict(conn.execute(
+            "SELECT * FROM input_schemas WHERE id = ?", (job["input_schema_id"],)
+        ).fetchone())
+        schema["fields"] = [
+            dict(r) for r in conn.execute(
+                "SELECT * FROM input_fields WHERE input_schema_id = ? ORDER BY ord",
                 (job["input_schema_id"],),
             )
         ]
-        check = duckdb_util.check_expression(expression, columns)
+        # No sample: the replacement runs against this job's file, not the one the
+        # schema was drafted from, so there is nothing here to preview it over.
+        check = duckdb_util.check_expression(expression, schema)
         if not check.ok:
             raise OverrideError(check.error or "the replacement expression is invalid")
 

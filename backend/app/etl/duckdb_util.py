@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .errors import StepError
+
 # Every column is bound as VARCHAR because that is how IMPORT reads them (§3.9): the
 # mapping expression is the thing that casts. Checking against a guessed type would
 # reject TRY_CAST(paid_amt AS DECIMAL) for a column DuckDB sniffed as DOUBLE.
@@ -54,14 +56,54 @@ def _null_source(columns: list[str]) -> str:
     return f"(SELECT {cols}) AS _src"
 
 
-def _sample_source(sample_path: Path, columns: list[str]) -> str:
-    """The first row of the file this schema was drafted from. read_csv with
-    all_varchar matches IMPORT's behaviour, and the sample is always CSV — even for a
-    parquet original, since that is what write_sample lands (§3.5)."""
-    return (
-        f"(SELECT * FROM read_csv({_literal(str(sample_path))}, "
-        f"all_varchar=true, header=true) LIMIT 1) AS _src"
-    )
+def _sample_source(sample_path: Path, schema: dict[str, Any]) -> str | None:
+    """The first row of the file this schema was drafted from, read the way the schema
+    says to read it. None when it cannot be read that way at all.
+
+    Through IMPORT's own reader, not a `read_csv(sample, header=true)` of its own. The
+    names DuckDB finds in the header row are what the vendor typed — `Member Nbr` —
+    while §3.9 stores the legal identifier the expressions are written against —
+    `member_nbr`. Letting the file name its own columns meant every mapping over a
+    vendor header failed its check with `Referenced column "member_nbr" not found in
+    FROM clause`, and `set_mapping` cached that as `syntax_ok = 0` — a red ✗ in the
+    grid and an `expression does not compile` line in the commit gate's blocking list,
+    for SQL that was right all along. The delimiter was sniffed rather
+    than read off the schema for the same reason, and a headerless file lost row 1 to a
+    header it does not have. IMPORT imposes the field list on the file; so does this.
+    """
+    from .importer import sample_sql   # local: importer imports this module's quoting
+
+    try:
+        return f"({sample_sql(sample_path, schema)} LIMIT 1) AS _src"
+    except StepError:
+        # A fixed-width draft whose widths nobody has filled in yet has no way to be
+        # sliced. Bind against the names alone rather than refuse to answer.
+        return None
+
+
+def _reads(con: Any, source: str) -> bool:
+    """Does this relation open at all? Asked before an expression is run against it, so
+    that a sample the schema can no longer parse — a delimiter edited to the wrong
+    character, a field list out of step with the file — degrades to a bind-only check
+    instead of reporting the file's problem as the expression's."""
+    try:
+        con.execute(f"SELECT 1 FROM {source}").fetchone()
+    except Exception:
+        return False
+    return True
+
+
+def _bind_source(
+    con: Any, schema: dict[str, Any], sample_path: Path | None
+) -> tuple[str, bool]:
+    """(relation, is_live). Live means it carries real rows, so the expression can be
+    evaluated rather than only planned — the difference between "this parses" and "this
+    produces 1985-03-14 from 03141985"."""
+    if sample_path is not None and sample_path.exists():
+        sample = _sample_source(sample_path, schema)
+        if sample is not None and _reads(con, sample):
+            return sample, True
+    return _null_source(sql_expression_columns(schema.get("fields") or [])), False
 
 
 def _rejected(expression: str) -> CheckResult | None:
@@ -80,15 +122,19 @@ def _rejected(expression: str) -> CheckResult | None:
 
 def check_expression(
     expression: str,
-    columns: list[str],
+    schema: dict[str, Any],
     *,
     sample_path: Path | None = None,
 ) -> CheckResult:
-    """Validate one scalar expression against a set of input column names.
+    """Validate one scalar expression against an input schema.
+
+    The schema, not a bare list of column names: the names are only half of what the
+    check needs. The other half is how the file they came from is read, and a checker
+    that has the names but guesses the reading is a checker that can disagree with the
+    job — which is what `_sample_source` documents.
 
     With `sample_path`, the expression is also evaluated over row 1 and the result
-    comes back as `preview` — the difference between "this parses" and "this produces
-    1985-03-14 from 03141985", which is the question a human actually has.
+    comes back as `preview` — the question a human actually has.
     """
     expr = (expression or "").strip()
     if (rejected := _rejected(expr)) is not None:
@@ -98,18 +144,17 @@ def check_expression(
 
     con = duckdb.connect(":memory:")
     try:
-        if sample_path is not None and sample_path.exists():
+        source, live = _bind_source(con, schema, sample_path)
+        if live:
             try:
-                row = con.execute(
-                    f"SELECT ({expr}) AS _out FROM {_sample_source(sample_path, columns)}"
-                ).fetchone()
+                row = con.execute(f"SELECT ({expr}) AS _out FROM {source}").fetchone()
             except Exception as exc:
                 return CheckResult(ok=False, error=_message(exc))
             value = None if row is None or row[0] is None else str(row[0])
             return CheckResult(ok=True, preview=value)
 
         try:
-            con.execute(f"PREPARE _chk AS SELECT ({expr}) AS _out FROM {_null_source(columns)}")
+            con.execute(f"PREPARE _chk AS SELECT ({expr}) AS _out FROM {source}")
         except Exception as exc:
             return CheckResult(ok=False, error=_message(exc))
         return CheckResult(ok=True)
@@ -119,7 +164,7 @@ def check_expression(
 
 def check_precondition(
     expression: str,
-    columns: list[str],
+    schema: dict[str, Any],
     *,
     sample_path: Path | None = None,
 ) -> CheckResult:
@@ -135,13 +180,9 @@ def check_precondition(
 
     import duckdb
 
-    source = (
-        _sample_source(sample_path, columns)
-        if sample_path is not None and sample_path.exists()
-        else _null_source(columns)
-    )
     con = duckdb.connect(":memory:")
     try:
+        source, _ = _bind_source(con, schema, sample_path)
         con.execute(f"PREPARE _chk AS SELECT 1 FROM {source} WHERE ({expr})")
     except Exception as exc:
         return CheckResult(ok=False, error=_message(exc))

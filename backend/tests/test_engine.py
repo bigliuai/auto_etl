@@ -278,3 +278,49 @@ def test_a_value_the_declared_type_cannot_hold_fails_at_map(
     assert done["status"] == JobStatus.INTERRUPTED.value
     assert done["current_step"] == Step.MAP.value
     assert done["current_field"] == "claim_amount"
+
+
+def test_a_fixed_width_file_imports_by_its_widths(tmp_path: Path) -> None:
+    """IMPORT on the layout that has no delimiter at all (§3.9): read whole lines, then
+    slice them by the cumulative widths.
+
+    Untested until now, and broken the whole time — reading whole lines asked DuckDB
+    for `delim='\\x00'`, which is four characters to it, not one byte, so it refused the
+    read and every fixed-width import failed on the first step. The records here carry
+    the two things that make a whole-line read more than `delim=''`: a comma, which any
+    sniff would split on, and a leading quote, which is a field opener unless quoting is
+    turned off too.
+    """
+    import duckdb
+
+    from app.etl import importer
+
+    path = tmp_path / "legacy.dat"
+    path.write_text(
+        'M100      "BUD" SMITH   \n'
+        "M101      O'HARA, ANNE  \n",
+        encoding="utf-8",
+    )
+    schema = {
+        "file_format": "fixed",
+        "delimiter": None,
+        "quote_char": None,
+        "has_header": False,
+        "skip_rows": 0,
+        "encoding": "utf-8",
+        "row_width": 25,
+        "ncols": 2,
+        "fields": [
+            {"ord": 1, "name": "member_nbr", "width": 10},
+            {"ord": 2, "name": "full_name", "width": 15},
+        ],
+    }
+
+    con = duckdb.connect(":memory:")
+    rows = importer.run(con, path, schema)
+
+    assert rows == 2
+    assert con.execute(f"SELECT * FROM {importer.SOURCE_TABLE}").fetchall() == [
+        ("M100", '"BUD" SMITH'),
+        ("M101", "O'HARA, ANNE"),
+    ]

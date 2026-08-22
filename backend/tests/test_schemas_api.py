@@ -568,3 +568,47 @@ def test_attaching_a_file_that_does_not_fit_is_refused(
 
     assert res.status_code == 400, res.text
     assert "structure" in res.json()["detail"]
+
+
+def test_a_vendor_header_is_mappable_without_being_an_identifier(
+    client: TestClient, sandbox: Path
+) -> None:
+    """The reported failure, from the outside. Real header cells have spaces in them,
+    so §3.9 stores `Member Nbr` as `member_nbr` and the expressions are written against
+    that. The check read the drafted sample with the names in its own header row, so
+    every one of those expressions came back `Referenced column "member_nbr" not found
+    in FROM clause`: a red ✗ on each grid cell, the mapped fields still listed by the
+    gate as outstanding, and a precondition over the same names refused with a 400.
+    """
+    vendor = sandbox / "acme_claims_0901.csv"
+    vendor.write_text(
+        "Member Nbr,Date of Birth,Plan Cd\nM100,1990-01-01,GOLD\n", encoding="utf-8"
+    )
+    schema = _draft(client, vendor)
+    assert [f["name"] for f in schema["fields"]] == ["member_nbr", "date_of_birth", "plan_cd"]
+    by_name = {m["master_field_name"]: m["master_field_id"] for m in schema["mappings"]}
+
+    checked = client.post(
+        "/api/mappings/check",
+        json={"expression": "UPPER(member_nbr)", "input_schema_id": schema["id"]},
+    ).json()
+    assert checked["ok"] is True, checked["error"]
+    assert checked["preview"] == "M100"
+
+    saved = client.put(
+        f"/api/schemas/input/{schema['id']}/mappings/{by_name['member_id']}",
+        json={"expression_sql": "member_nbr"},
+    )
+    assert saved.status_code == 200, saved.text
+    mapping = next(
+        m for m in saved.json()["mappings"] if m["master_field_name"] == "member_id"
+    )
+    assert mapping["syntax_ok"] is True
+
+    gate = client.get(f"/api/schemas/input/{schema['id']}/gate").json()
+    assert "member_id" not in {b["name"] for b in gate["blocking"]}
+
+    patched = client.patch(
+        f"/api/schemas/input/{schema['id']}", json={"precondition_sql": "plan_cd <> 'VOID'"}
+    )
+    assert patched.status_code == 200, patched.text

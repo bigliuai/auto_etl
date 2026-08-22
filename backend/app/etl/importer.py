@@ -76,11 +76,55 @@ def _fixed_sql(path: Path, schema: dict[str, Any]) -> str:
         width = int(field["width"])
         slices.append(f"trim(substr(line, {offset}, {width})) AS {_ident(field['name'])}")
         offset += width
+    # Whole lines, so: no delimiter and no quoting. Both have to be said explicitly —
+    # `delim=''` alone still lets a record that opens with a `"` be read as a quoted
+    # field and fail the line. This asked for `delim='\x00'` until it was tested, which
+    # DuckDB counts as four characters and refuses outright ("The delimiter option
+    # cannot exceed a size of 1 byte"), taking every fixed-width import down with it.
     source = (
-        f"SELECT * FROM read_csv({_literal(str(path))}, delim='\\x00', header=false, "
-        f"all_varchar=true, auto_detect=false, columns={{'line': 'VARCHAR'}})"
+        f"SELECT * FROM read_csv({_literal(str(path))}, delim='', quote='', "
+        f"header=false, all_varchar=true, auto_detect=false, "
+        f"columns={{'line': 'VARCHAR'}})"
     )
     return f"SELECT {', '.join(slices)} FROM ({source})"
+
+
+def source_sql(path: Path, schema: dict[str, Any]) -> str:
+    """The SELECT that reads `path` the way this schema says to read it.
+
+    Public because IMPORT is not the only thing that has to read a file this way: the
+    expression checker binds against the sample through `sample_sql` below. One reader
+    for both is the only way the Studio's preview and the job's import can be made to
+    agree about a file's shape — and about its column names, which is where they had
+    already come apart.
+    """
+    file_format = FileFormat(schema["file_format"])
+    if file_format is FileFormat.PARQUET:
+        return f"SELECT * FROM read_parquet({_literal(str(path))})"
+    if file_format is FileFormat.FIXED:
+        return _fixed_sql(path, schema)
+    return _csv_sql(path, schema)
+
+
+def sample_sql(sample_path: Path, schema: dict[str, Any]) -> str:
+    """`source_sql` pointed at the ~100-line head (§3.5) instead of the original.
+
+    Exactly two things differ, both of them write_sample's doing: the head is written
+    UTF-8 whatever the original was decoded from, and a parquet's head lands as a comma
+    CSV with a header row. Everything else — delimiter, header, skip, quoting, widths,
+    and above all the field list — stays the schema's, because those are the parts an
+    expression is written against.
+    """
+    read_as = {**schema, "encoding": "utf-8"}
+    if FileFormat(schema["file_format"]) is FileFormat.PARQUET:
+        read_as |= {
+            "file_format": FileFormat.CSV.value,
+            "delimiter": ",",
+            "has_header": True,
+            "skip_rows": 0,
+            "quote_char": '"',
+        }
+    return source_sql(sample_path, read_as)
 
 
 def run(con: Any, path: Path, schema: dict[str, Any]) -> int:
@@ -93,14 +137,7 @@ def run(con: Any, path: Path, schema: dict[str, Any]) -> int:
     if not path.exists():
         raise StepError(f"input file no longer exists: {path}", error_class=ErrorClass.UNKNOWN)
 
-    file_format = FileFormat(schema["file_format"])
-    if file_format is FileFormat.PARQUET:
-        select = f"SELECT * FROM read_parquet({_literal(str(path))})"
-    elif file_format is FileFormat.FIXED:
-        select = _fixed_sql(path, schema)
-    else:
-        select = _csv_sql(path, schema)
-
+    select = source_sql(path, schema)
     try:
         con.execute(f"CREATE OR REPLACE TABLE {SOURCE_TABLE} AS {select}")
     except Exception as exc:
