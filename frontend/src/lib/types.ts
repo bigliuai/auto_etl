@@ -193,6 +193,22 @@ export interface Mapping {
   last_edited_at: string | null;
 }
 
+/** The three positions of the autonomy dial (§2.4, §3.14). */
+export type AutonomyMode = 'manual' | 'review' | 'auto';
+
+/** The global dial (§3.3). One row, so there is no id and no list.
+ *
+ *  `retry_budget` is the stored number, not the effective one: nothing spends it under
+ *  manual or review, but the stepper has to remember where it was for the next time
+ *  the dial points at autopilot. */
+export interface Settings {
+  autonomy: AutonomyMode;
+  retry_budget: number;
+  label: string;
+  updated_at: string;
+  updated_by: number | null;
+}
+
 export interface InputSchema {
   id: number;
   system_name: string | null;
@@ -307,6 +323,9 @@ export interface Job {
   current_field: string | null;
   autonomy_mode: string;
   retry_budget: number;
+  /** The frozen policy as §2.4 names it. Composed server-side — a mode is not a
+   *  sentence on its own, since the budget is half of what `auto` means. */
+  autonomy_label: string;
   rows_in: number | null;
   rows_kept: number | null;
   rows_out: number | null;

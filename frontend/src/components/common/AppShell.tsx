@@ -9,6 +9,7 @@
 import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useStore } from '../../store';
+import { AutonomyDial } from './AutonomyDial';
 
 interface Stage {
   to: string;
@@ -48,6 +49,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             </span>
           ))}
         </nav>
+
+        <AutonomyDial />
 
         <span className="user-chip" title={user?.email}>
           {user?.display_name}

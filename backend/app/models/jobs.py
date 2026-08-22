@@ -12,6 +12,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
+from .enums import AutonomyMode, autonomy_label
+
 
 class JobCreate(BaseModel):
     """Either an inbox file or a bare path. A file is the drop-to-run story; a path is
@@ -109,6 +111,10 @@ class JobOut(BaseModel):
     current_field: str | None = None
     autonomy_mode: str
     retry_budget: int
+    #: The resolved policy as §2.4 names it — "Autopilot·2", not "auto" and a number
+    #: the reader has to combine. Composed here so the job header, the dial and the
+    #: audit summary cannot each word the same policy differently.
+    autonomy_label: str
     rows_in: int | None = None
     rows_kept: int | None = None
     rows_out: int | None = None
@@ -140,6 +146,9 @@ class JobOut(BaseModel):
             current_field=row["current_field"],
             autonomy_mode=row["autonomy_mode"],
             retry_budget=row["retry_budget"],
+            autonomy_label=autonomy_label(
+                AutonomyMode(row["autonomy_mode"]), row["retry_budget"]
+            ),
             rows_in=row["rows_in"],
             rows_kept=row["rows_kept"],
             rows_out=row["rows_out"],

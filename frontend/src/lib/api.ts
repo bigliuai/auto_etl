@@ -3,7 +3,7 @@
 // Same-origin in dev via the vite proxy, so `credentials: 'include'` is belt-and-braces
 // rather than load-bearing — it matters the moment the SPA is served from anywhere else.
 
-import type { AddResult, ApiError, CheckResult, Confidence, DirListing, FeedPage, GateResult, InboxFile, InputFieldInput, InputSchema, Job, JobSample, MasterFieldInput, MasterSchema, SchemaStatus, User } from './types';
+import type { AddResult, ApiError, AutonomyMode, CheckResult, Confidence, DirListing, FeedPage, GateResult, InboxFile, InputFieldInput, InputSchema, Job, JobSample, MasterFieldInput, MasterSchema, SchemaStatus, Settings, User } from './types';
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -194,4 +194,16 @@ export const jobs = {
 
   /** A fresh child job with its own output dir; nothing exported is written over. */
   rerun: (id: number) => request<Job>(`/jobs/${id}/rerun`, { method: 'POST' }),
+};
+
+
+/** The global autonomy dial (§3.3). A singleton row, so: no id, no list, no create —
+ *  the row is seeded with the database precisely so every job has a policy to fall
+ *  back to, and something that cannot be absent cannot be created either. */
+export const settings = {
+  get: () => request<Settings>('/settings'),
+
+  /** Partial: the half left out stays where it was. */
+  patch: (patch: { autonomy?: AutonomyMode; retry_budget?: number }) =>
+    request<Settings>('/settings', { method: 'PATCH', body: JSON.stringify(patch) }),
 };

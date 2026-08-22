@@ -40,7 +40,7 @@ from ..models.enums import (
     SchemaStatus,
     Source,
 )
-from . import event_service, fingerprint
+from . import autonomy, event_service, fingerprint
 
 
 class SchemaError(Exception):
@@ -722,11 +722,19 @@ def update_input(
         "filename_patterns_json", "precondition_sql", "autonomy_override",
     )
     # Changing any of these changes how a file is *read*, so a committed schema goes
-    # back to draft for review. The pattern list is deliberately not among them: it
-    # changes only which files the schema claims, and sending the schema to draft would
-    # un-claim every file it already handles — the opposite of what adding a name asks
-    # for. Same reasoning as attach_file.
-    structural = tuple(c for c in editable if c != "filename_patterns_json")
+    # back to draft for review. Two are deliberately not among them, because neither
+    # touches the reading:
+    #
+    #   filename_patterns_json — it changes only which files the schema claims, and
+    #   sending the schema to draft would un-claim every file it already handles, the
+    #   opposite of what adding a name asks for. Same reasoning as attach_file.
+    #
+    #   autonomy_override — it is policy, not content (§2.4). De-committing a live feed
+    #   because someone moved its dial would stop the feed, and the person moving the
+    #   dial is deciding how much the agent may do to a schema they have already
+    #   reviewed, not proposing a new version of it.
+    unreviewed = ("filename_patterns_json", "autonomy_override")
+    structural = tuple(c for c in editable if c not in unreviewed)
     with connection.transaction() as conn:
         row = _require_input(conn, schema_id)
 
@@ -781,6 +789,15 @@ def update_input(
             )
             if not result.ok:
                 raise Invalid(f"precondition does not compile: {result.error}")
+
+        # §3.8 stores this as one free-text token, and until now only the reader knew
+        # its grammar — which meant a typo was accepted here, ignored there, and read
+        # back in the Studio as the policy it never became.
+        if patch.get("autonomy_override"):
+            try:
+                autonomy.parse_override(patch["autonomy_override"])
+            except ValueError as exc:
+                raise Invalid(str(exc)) from exc
 
         if patch.get("master_schema_id") is not None:
             master = _require_master(conn, patch["master_schema_id"])
