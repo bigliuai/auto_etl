@@ -111,6 +111,24 @@ class AutonomyMode(str, Enum):
     AUTO = "auto"
 
 
+#: §2.4's names for the three positions, and the one place they are written.
+_AUTONOMY_LABELS = {AutonomyMode.MANUAL: "Manual", AutonomyMode.REVIEW: "Review-first"}
+
+
+def autonomy_label(mode: AutonomyMode, retry_budget: int) -> str:
+    """How §2.4 names one policy on screen: Manual · Review-first · Autopilot·N.
+
+    Here rather than in services/autonomy because three payloads carry it — the dial,
+    the job header, the audit summary — and a mode is not a sentence on its own: the
+    budget is half of what `auto` means. The frontend reads the composed string for the
+    same reason it reads a schema's projected name, having once rendered its own and
+    been wrong about every pipe-delimited feed.
+    """
+    if mode is AutonomyMode.AUTO:
+        return f"Autopilot·{retry_budget}"
+    return _AUTONOMY_LABELS[mode]
+
+
 class JobEventKind(str, Enum):
     STEP_START = "step_start"
     STEP_OK = "step_ok"

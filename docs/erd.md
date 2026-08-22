@@ -3,13 +3,9 @@
 
 # app.db — entity relationships
 
-9 tables, 14 declared foreign keys, read out of `backend/app/db/schema.sql` by SQLite itself.
+13 tables, 21 declared foreign keys, read out of `backend/app/db/schema.sql` by SQLite itself.
 
-Partial by design (§3): `default_settings`, `jobs`, `job_events`,
-`ai_interventions` and `job_overrides` are specified but not yet built, so they
-are not here. `events.object_id` is polymorphic across seven tables and
-deliberately carries no foreign key — the service layer owns that integrity —
-so no edge is drawn for it.
+Partial by design (§3): `ai_interventions` is specified but not yet built, so it is not here. `events.object_id` is polymorphic across seven tables and deliberately carries no foreign key — the service layer owns that integrity — so no edge is drawn for it.
 
 ```mermaid
 erDiagram
@@ -30,6 +26,14 @@ erDiagram
         TEXT created_at
         TEXT expires_at
         TEXT revoked_at "null"
+    }
+
+    default_settings {
+        INTEGER id PK
+        TEXT autonomy
+        INTEGER retry_budget
+        TEXT updated_at
+        INTEGER updated_by FK "null"
     }
 
     events {
@@ -133,7 +137,54 @@ erDiagram
         TEXT last_edited_at "null"
     }
 
+    jobs {
+        INTEGER id PK
+        INTEGER input_schema_id FK
+        INTEGER inbox_file_id FK "null"
+        INTEGER parent_job_id FK "null"
+        TEXT input_path
+        TEXT output_dir
+        TEXT status
+        TEXT current_step "null"
+        TEXT current_field "null"
+        TEXT autonomy_mode
+        INTEGER retry_budget
+        INTEGER rows_in "null"
+        INTEGER rows_kept "null"
+        INTEGER rows_out "null"
+        TEXT error_summary "null"
+        TEXT scheduled_for "null"
+        TEXT started_at "null"
+        TEXT finished_at "null"
+        TEXT output_purged_at "null"
+        INTEGER created_by FK "null"
+        TEXT created_at
+    }
+
+    job_events {
+        INTEGER id PK
+        INTEGER job_id FK
+        INTEGER seq
+        TEXT ts
+        TEXT kind
+        TEXT step "null"
+        TEXT field_name "null"
+        TEXT message
+        TEXT payload_json "null"
+    }
+
+    job_overrides {
+        INTEGER id PK
+        INTEGER job_id FK
+        TEXT target_type
+        TEXT target_id
+        TEXT value "null"
+        TEXT source
+        TEXT created_at
+    }
+
     users ||--o{ sessions : "user_id · cascade"
+    users |o--o{ default_settings : "updated_by"
     users |o--o{ events : "actor_user_id"
     input_schemas |o--o{ inbox_files : "input_schema_id · set null"
     users |o--o{ master_schemas : "committed_by"
@@ -147,6 +198,12 @@ erDiagram
     users |o--o{ mappings : "last_edited_by"
     master_fields ||--o{ mappings : "master_field_id · restrict"
     input_schemas ||--o{ mappings : "input_schema_id · cascade"
+    users |o--o{ jobs : "created_by"
+    jobs |o--o{ jobs : "parent_job_id · set null"
+    inbox_files |o--o{ jobs : "inbox_file_id · set null"
+    input_schemas ||--o{ jobs : "input_schema_id · restrict"
+    jobs ||--o{ job_events : "job_id · cascade"
+    jobs ||--o{ job_overrides : "job_id · cascade"
 ```
 
 ## Rules the diagram cannot draw

@@ -325,6 +325,100 @@ body {
   color: var(--text-dim);
 }
 
+/* The policy is a header control because it explains how the next file will be
+   handled. Its label, switch, and (when applicable) retry number are one small unit,
+   rather than a label plus several unrelated pills competing with the stage nav. */
+.autonomy-dial {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 3px 4px 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  min-width: 0;
+}
+
+.autonomy-label {
+  color: var(--text-faint);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.autonomy-options {
+  display: flex;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+}
+
+.autonomy-option {
+  border: 0;
+  border-radius: var(--r-pill);
+  padding: 4px 8px;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--fs-micro);
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.autonomy-option:hover:not(:disabled) { color: var(--text); background: color-mix(in srgb, var(--text) 7%, transparent); }
+.autonomy-option.is-selected { background: var(--accent); color: var(--ink-solid); font-weight: 600; box-shadow: var(--shadow-1); }
+.autonomy-option:disabled { cursor: wait; opacity: 0.65; }
+
+/* This is intentionally absent at desktop widths: the segmented control is quicker
+   to scan and switch. It replaces—not supplements—it on phones. */
+.autonomy-select {
+  display: none;
+  min-width: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  padding: 4px 22px 4px 8px;
+  background: var(--surface-3);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+}
+
+.autonomy-budget {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: calc(var(--sp-1) * -1);
+  padding-left: var(--sp-3);
+  border-left: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.autonomy-budget input {
+  width: 30px;
+  padding: 3px 1px 3px 4px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  font-size: var(--fs-micro);
+  line-height: 1.35;
+}
+
+.autonomy-budget input:disabled { color: var(--text-faint); cursor: default; }
+.autonomy-budget input:focus { outline-offset: 0; background: var(--surface); }
+.autonomy-dial.is-loading { width: 235px; height: 32px; border-radius: var(--r-pill); background: var(--surface-2); }
+.autonomy-retry { border: 0; background: none; color: var(--danger); font: inherit; font-size: var(--fs-small); cursor: pointer; }
+
 .stage { padding: 32px 20px; color: var(--text-dim); }
 
 /* ---------------------------------------------------------------- inbox (§2.1) */
@@ -1846,6 +1940,8 @@ button.primary:disabled { opacity: 0.5; cursor: default; }
 
   .nav-stages::-webkit-scrollbar { display: none; }
   .nav-stage { flex: none; }
+
+  .autonomy-dial { margin-left: auto; }
 }
 
 @media (max-width: 480px) {
@@ -1853,6 +1949,10 @@ button.primary:disabled { opacity: 0.5; cursor: default; }
      is the first thing worth losing. */
   .nav-arrow { display: none; }
   .user-chip em { display: none; }
+  .autonomy-label, .autonomy-budget span, .autonomy-options { display: none; }
+  .autonomy-select { display: block; }
+  .autonomy-budget { gap: 0; }
+  .autonomy-budget { padding-left: var(--sp-2); }
 
   .page,
   .inbox { padding: var(--sp-5) var(--sp-4) var(--sp-7); }

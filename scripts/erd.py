@@ -30,6 +30,17 @@ ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = ROOT / "backend" / "app" / "db" / "schema.sql"
 OUT = ROOT / "docs" / "erd.md"
 
+#: Every table §3 specifies, in its order. The preamble names what is missing by
+#: subtracting the tables SQLite actually found, so a table landing in schema.sql
+#: updates the sentence about it. The hand-written list this replaces did not: it went
+#: on calling `jobs`, `job_events` and `job_overrides` unbuilt for a whole slice after
+#: they were built, in a file whose header says not to edit it by hand.
+SPECIFIED = (
+    "users", "default_settings", "events", "inbox_files", "master_schemas",
+    "master_fields", "input_schemas", "input_fields", "mappings", "jobs",
+    "job_events", "ai_interventions", "job_overrides",
+)
+
 
 def load(schema_sql: Path) -> sqlite3.Connection:
     """Apply the DDL to a throwaway database. PRAGMA journal_mode = WAL at the top of
@@ -112,6 +123,21 @@ def relationships(con: sqlite3.Connection) -> list[str]:
     return out
 
 
+def _unbuilt(con: sqlite3.Connection) -> str:
+    """The "specified but not yet built" clause, or nothing once nothing is."""
+    missing = [t for t in SPECIFIED if t not in set(tables(con))]
+    if not missing:
+        return ""
+    names = ", ".join(f"`{t}`" for t in missing[:-1])
+    names = f"{names} and `{missing[-1]}`" if names else f"`{missing[-1]}`"
+    is_are = "is" if len(missing) == 1 else "are"
+    they = "it is" if len(missing) == 1 else "they are"
+    return (
+        f"Partial by design (§3): {names} {is_are} specified but not yet built, "
+        f"so {they} not here. "
+    )
+
+
 def render(con: sqlite3.Connection) -> str:
     body = ["erDiagram"]
     for table in tables(con):
@@ -129,10 +155,8 @@ def render(con: sqlite3.Connection) -> str:
         f"{len(tables(con))} tables, {fk_count} declared foreign keys, read out of "
         "`backend/app/db/schema.sql` by SQLite itself.",
         "",
-        "Partial by design (§3): `default_settings`, `jobs`, `job_events`,",
-        "`ai_interventions` and `job_overrides` are specified but not yet built, so they",
-        "are not here. `events.object_id` is polymorphic across seven tables and",
-        "deliberately carries no foreign key — the service layer owns that integrity —",
+        _unbuilt(con) + "`events.object_id` is polymorphic across seven tables and "
+        "deliberately carries no foreign key — the service layer owns that integrity — "
         "so no edge is drawn for it.",
         "",
         "```mermaid",

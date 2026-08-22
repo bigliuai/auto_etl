@@ -16,7 +16,6 @@ from typing import Any
 from ..core import clock, config
 from ..db import connection, queries
 from ..models.enums import (
-    AutonomyMode,
     EventObjectType,
     EventVerb,
     JobEventKind,
@@ -24,13 +23,7 @@ from ..models.enums import (
     SchemaStatus,
     Step,
 )
-from . import event_service
-
-#: Until §3.3's `default_settings` row exists, this is the global half of the autonomy
-#: resolution. `review` rather than `auto` because the conservative default is the one
-#: that cannot surprise anyone, and the dial is a demo beat, not a hidden behaviour.
-DEFAULT_AUTONOMY = AutonomyMode.REVIEW
-DEFAULT_RETRY_BUDGET = 1
+from . import autonomy, event_service
 
 # These are the only filesystem artefacts a completed job owns. Keeping this explicit
 # avoids treating a corrupted `output_dir` database value as permission to empty a
@@ -53,25 +46,6 @@ class JobNotFound(JobError):
 class JobConflict(JobError):
     """The job exists and the request is coherent, but its state does not allow this:
     output already purged, a run that never finished, a damaged output path."""
-
-
-def _resolve_autonomy(schema: dict[str, Any]) -> tuple[AutonomyMode, int]:
-    """job > schema > global, resolved once at creation and then copied onto the row.
-
-    `auto:2` packs mode and budget into one token (§3.8), so it is parsed here rather
-    than stored parsed — the override is a single human-editable string in the Studio.
-    """
-    override = (schema.get("autonomy_override") or "").strip()
-    if not override:
-        return DEFAULT_AUTONOMY, DEFAULT_RETRY_BUDGET
-    if override.startswith("auto"):
-        _, _, budget = override.partition(":")
-        return AutonomyMode.AUTO, int(budget) if budget.isdigit() else DEFAULT_RETRY_BUDGET
-    if override in (AutonomyMode.MANUAL.value, AutonomyMode.REVIEW.value):
-        # Neither mode lets the agent act unattended, so neither gets a retry budget:
-        # the first issue interrupts and waits for a human.
-        return AutonomyMode(override), 0
-    return DEFAULT_AUTONOMY, DEFAULT_RETRY_BUDGET
 
 
 def create(
@@ -110,7 +84,10 @@ def create(
         if not path:
             raise JobError("a job needs either an input_path or an inbox_file_id")
 
-        mode, budget = _resolve_autonomy(schema)
+        # schema override > global dial (§3.3), resolved here and then copied onto the
+        # row: what a finished job was allowed to do cannot be rewritten by a later
+        # turn of the dial.
+        mode, budget = autonomy.resolve(conn, schema)
         now = clock.iso_now()
         cur = conn.execute(
             "INSERT INTO jobs (input_schema_id, inbox_file_id, parent_job_id, input_path, "

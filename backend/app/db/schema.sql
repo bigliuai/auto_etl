@@ -5,6 +5,7 @@
 -- tables and only the ones a shipped feature needs are transcribed here. Present:
 --
 --   users, sessions      auth (register / login / logout)
+--   default_settings     the global autonomy dial (§3.3)
 --   events               activity feed + audit trail (§3.4)
 --   inbox_files          every file pointed at via POST /inbox/add (§3.5)
 --   master_schemas       target output formats (§3.6)
@@ -13,8 +14,8 @@
 --   input_fields         the source column list (§3.9)
 --   mappings             one SQL expression per master field (§3.10)
 --
--- Still in §3, not yet needed: default_settings, jobs, job_events,
--- ai_interventions, job_overrides.
+-- Also present, transcribed with the ETL slice: jobs (§3.11), job_events (§3.12),
+-- job_overrides (§3.13). Still in §3, not yet needed: ai_interventions.
 --
 -- Conventions (§3.0): INTEGER PK rowid aliases · ISO-8601 UTC TEXT timestamps ·
 -- 0/1 INTEGER booleans with CHECK · TEXT enums with explicit CHECK · FK cascade
@@ -61,6 +62,34 @@ CREATE TABLE IF NOT EXISTS sessions (
 -- Session lookup is by token_hash (already unique-indexed). This one serves
 -- "log out everywhere" and the expiry sweep.
 CREATE INDEX IF NOT EXISTS ix_sessions_user ON sessions(user_id, expires_at DESC);
+
+
+-- default_settings (§3.3) — the global autonomy dial, and only that.
+--
+-- One row, id pinned to 1 by CHECK: this is a single row of policy, not a series, and
+-- a table that can only ever hold one row cannot grow a second one for a caller to
+-- pick the wrong one of.
+--
+-- The filesystem roots are deliberately not here. infra/openshell/policy.yaml grants
+-- the agent's sandbox its read and write scopes against those same literal paths, so a
+-- root that moved at runtime would leave the sandbox pointed at the old one — with
+-- nothing failing to say so. They stay deployment config in core/config.py.
+--
+-- The row is seeded rather than left to appear on first write, because it is the last
+-- tier of the resolution in services/autonomy.py: a schema with no override and a
+-- global row that does not exist yet is a job with no policy at all. INSERT OR IGNORE
+-- keeps init_db idempotent — the pinned id collides with itself on every later run.
+CREATE TABLE IF NOT EXISTS default_settings (
+  id           INTEGER PRIMARY KEY CHECK (id = 1),   -- singleton row
+  autonomy     TEXT    NOT NULL DEFAULT 'review'
+                 CHECK (autonomy IN ('manual','review','auto')),
+  retry_budget INTEGER NOT NULL DEFAULT 2 CHECK (retry_budget >= 0),
+  updated_at   TEXT    NOT NULL,
+  updated_by   INTEGER REFERENCES users(id)
+);
+
+INSERT OR IGNORE INTO default_settings (id, autonomy, retry_budget, updated_at)
+  VALUES (1, 'review', 2, strftime('%Y-%m-%dT%H:%M:%SZ','now'));
 
 
 -- events (§3.4) — the Inbox activity feed and the audit trail are one table.

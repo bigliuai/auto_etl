@@ -18,7 +18,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.app.core import config  # noqa: E402
 from backend.app.db import connection  # noqa: E402
 
-KEEP = ("users", "sessions")
+# Not derived state: someone chose these. The autonomy dial joins the accounts for the
+# same reason they are here — `make reset-data` is meant to be safe to run mid-demo, and
+# a reset that quietly puts autopilot back to review-first changes what the next file
+# does without saying so. (Deleting the row is survivable — services/autonomy re-seeds
+# it on the next read — which is exactly what would make the change hard to notice.)
+KEEP = ("users", "sessions", "default_settings")
 
 # Derived state, all of it reproducible from the source files plus a re-run.
 CLEAR_DIRS = ("samples", "runs", "proposals")
