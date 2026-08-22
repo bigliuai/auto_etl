@@ -14,8 +14,11 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
+from ...agent import bridge
+from ...core import config
+from ...db import connection
 from ...models.inbox import (
     AddRequest,
     AddResult,
@@ -23,6 +26,7 @@ from ...models.inbox import (
     DirListingOut,
     InboxFileOut,
 )
+from ...models.proposals import IdentifyProposal
 from ...models.schemas import InputSchemaOut
 from ...services import fingerprint, intake, schema_service
 from .auth import current_user
@@ -109,6 +113,75 @@ def attach_file(
     """
     row = schema_service.attach_file(
         file_id, body.input_schema_id, body.add_pattern, user=user
+    )
+    return InputSchemaOut.from_row(row, row["fields"], row["mappings"])
+
+
+@router.post("/files/{file_id}/identify", response_model=IdentifyProposal)
+def identify_file(
+    file_id: int, _user: dict[str, Any] = Depends(current_user)
+) -> IdentifyProposal:
+    """Run the `identify` agent on a file the deterministic matcher couldn't place
+    (agent-design_v1 §3, §4) — the manual trigger for the flowchart's "zero" branch,
+    since a 1-2 minute model call has no business running inline inside `/inbox/add`.
+
+    Returns the proposal for the caller to show a human; nothing here writes it into
+    a real input schema yet — `write_identify_proposal` already wrote the validated
+    proposal to `data/proposals/identify/`, and `POST .../identify-proposal/commit`
+    is the separate, explicit action that turns a reviewed one into a real draft.
+    """
+    with connection.read() as conn:
+        row = conn.execute(
+            "SELECT id, input_schema_id FROM inbox_files WHERE id = ?", (file_id,)
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"file {file_id} does not exist")
+    if row["input_schema_id"] is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"file {file_id} already matches an input schema — identify is for "
+            f"files the deterministic matcher couldn't place",
+        )
+
+    try:
+        proposal = bridge.run("identify", {"file_id": file_id})
+    except bridge.BridgeError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+    return IdentifyProposal.model_validate(proposal)
+
+
+@router.get("/files/{file_id}/identify-proposal", response_model=IdentifyProposal)
+def get_identify_proposal(
+    file_id: int, _user: dict[str, Any] = Depends(current_user)
+) -> IdentifyProposal:
+    """Read back a proposal `identify` already wrote, without running the agent
+    again — a page reload after `POST .../identify` shouldn't cost another 1-2
+    minutes just to show what it already said."""
+    path = config.PROPOSALS_DIR / "identify" / f"file-{file_id}.json"
+    if not path.exists():
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, f"no pending identify proposal for file {file_id}"
+        )
+    return IdentifyProposal.model_validate_json(path.read_text())
+
+
+@router.post("/files/{file_id}/identify-proposal/commit", response_model=InputSchemaOut)
+def commit_identify_proposal(
+    file_id: int, body: IdentifyProposal, user: dict[str, Any] = Depends(current_user)
+) -> InputSchemaOut:
+    """Turn a human-reviewed (and possibly edited) `identify` proposal into a real
+    draft input schema — the deterministic path `create_input_from_file` already
+    takes, plus the alignment's `source_fields_json` (§9). Everything else about the
+    resulting draft — mapping expressions included — is edited the normal way, in
+    Schema Studio; this only gets it into the studio at all.
+    """
+    if body.file_id != file_id:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"proposal is for file {body.file_id}, not {file_id}",
+        )
+    row = schema_service.commit_identify_proposal(
+        body.model_dump(mode="json"), user=user
     )
     return InputSchemaOut.from_row(row, row["fields"], row["mappings"])
 

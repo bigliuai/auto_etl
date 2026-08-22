@@ -236,3 +236,184 @@ def test_write_proposal_rejects_a_malformed_map_proposal(client: TestClient, dat
 def test_write_proposal_rejects_an_unknown_task(client: TestClient) -> None:
     res = client.post("/api/agent-tools/write_proposal", json={"task": "triage", "body": {}})
     assert res.status_code == 400, res.text
+
+
+# ------------------------------------------------------------------- repair's tools
+
+
+def _interrupted_dob_job(sandbox: Path) -> tuple[dict, int]:
+    """A real job, interrupted at VALIDATE on `dob` (15 rows, all badly formatted) —
+    repair's tools need a job's actual `work.duckdb`, not a sample. Registers its own
+    user dict rather than the `user`/`added_file`/`committed_master` fixtures, for the
+    same reason `test_jobs_api.py` does: those call `auth_service.register` directly
+    and collide with the `client` fixture's own registration of the same test user.
+    """
+    from app.etl import engine
+    from app.services import intake, job_service, schema_service
+
+    bad = sandbox / "dates.csv"
+    rows = "\n".join(f"0101{1980 + i}" for i in range(15))
+    bad.write_text(f"dob\n{rows}\n", encoding="utf-8")
+    user = {"id": 1, "email": "sajil@dell.com", "display_name": "Sajil"}
+    added = intake.add(str(bad), user=user)["added"][0]
+    master = schema_service.create_master(
+        "dates", "", [{"name": "dob", "dtype": "DATE", "regex": r"^\d{4}-\d{2}-\d{2}$", "required": True}], user=user,
+    )
+    master = schema_service.commit_master(master["id"], user=user)
+    schema = schema_service.create_input_from_file(added["id"], "acme", master["id"], user=user)
+    mapping = schema["mappings"][0]
+    schema_service.set_mapping(
+        schema["id"], mapping["master_field_id"],
+        {"expression_sql": "TRY_CAST(dob AS DATE)::VARCHAR"}, user=user,
+    )
+    schema = schema_service.commit_input(schema["id"], user=user)
+    interrupted = engine.run(
+        job_service.create(schema["id"], inbox_file_id=added["id"], user=user)["id"]
+    )
+    assert interrupted["status"] == "interrupted"
+    assert interrupted["current_field"] == "dob"
+    return interrupted, mapping["master_field_id"]
+
+
+def test_try_expression_runs_against_the_jobs_real_table(client: TestClient, sandbox: Path) -> None:
+    job, _ = _interrupted_dob_job(sandbox)
+    res = client.post(
+        "/api/agent-tools/try_expression",
+        json={"job_id": job["id"], "field": "dob", "expression": "strptime(dob, '%m%d%Y')::DATE"},
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["parses"] is True
+    assert body["rows_total"] == 15
+    assert body["rows_pass"] == 15
+    assert body["rows_fail"] == 0
+
+
+def test_try_expression_reports_rows_that_still_dont_pass(client: TestClient, sandbox: Path) -> None:
+    """The committed expression is what interrupted this job — re-running it must
+    reproduce the same failure, not a different one."""
+    job, _ = _interrupted_dob_job(sandbox)
+    res = client.post(
+        "/api/agent-tools/try_expression",
+        json={"job_id": job["id"], "field": "dob", "expression": "TRY_CAST(dob AS DATE)::VARCHAR"},
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["parses"] is True
+    assert body["rows_fail"] == 15
+    assert body["failures"] == ["NULL"] * 5
+
+
+def test_try_expression_surfaces_a_syntax_error_without_a_500(client: TestClient, sandbox: Path) -> None:
+    job, _ = _interrupted_dob_job(sandbox)
+    res = client.post(
+        "/api/agent-tools/try_expression",
+        json={"job_id": job["id"], "field": "dob", "expression": "no_such_column"},
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["parses"] is False
+    assert body["error"]
+
+
+def test_try_expression_404s_on_an_unknown_job(client: TestClient) -> None:
+    res = client.post(
+        "/api/agent-tools/try_expression",
+        json={"job_id": 999999, "field": "dob", "expression": "dob"},
+    )
+    assert res.status_code == 404, res.text
+
+
+def test_try_expression_404s_on_an_unknown_field(client: TestClient, sandbox: Path) -> None:
+    job, _ = _interrupted_dob_job(sandbox)
+    res = client.post(
+        "/api/agent-tools/try_expression",
+        json={"job_id": job["id"], "field": "not_a_field", "expression": "dob"},
+    )
+    assert res.status_code == 404, res.text
+
+
+def test_peek_rows_reads_the_jobs_raw_source(client: TestClient, sandbox: Path) -> None:
+    job, _ = _interrupted_dob_job(sandbox)
+    res = client.post(
+        "/api/agent-tools/peek_rows",
+        json={"job_id": job["id"], "columns": ["dob"], "where": "", "limit": 10},
+    )
+    assert res.status_code == 200, res.text
+    rows = res.json()["rows"]
+    assert len(rows) == 10
+    assert all(set(r.keys()) == {"dob"} for r in rows)
+
+
+def test_peek_rows_caps_the_limit_at_ten_regardless_of_what_was_asked(
+    client: TestClient, sandbox: Path
+) -> None:
+    job, _ = _interrupted_dob_job(sandbox)
+    res = client.post(
+        "/api/agent-tools/peek_rows",
+        json={"job_id": job["id"], "columns": ["dob"], "where": "", "limit": 500},
+    )
+    assert res.status_code == 200, res.text
+    assert len(res.json()["rows"]) == 10
+
+
+def test_peek_rows_rejects_an_empty_column_list(client: TestClient, sandbox: Path) -> None:
+    job, _ = _interrupted_dob_job(sandbox)
+    res = client.post(
+        "/api/agent-tools/peek_rows",
+        json={"job_id": job["id"], "columns": [], "where": "", "limit": 10},
+    )
+    assert res.status_code == 422, res.text
+
+
+def test_resniff_file_returns_the_measured_fingerprint(client: TestClient, sandbox: Path) -> None:
+    job, _ = _interrupted_dob_job(sandbox)
+    res = client.get(f"/api/agent-tools/resniff_file/{job['id']}")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["job_id"] == job["id"]
+    assert body["delimiter"] is None      # a single column, so nothing to split on
+    assert body["has_header"] is True
+
+
+def test_resniff_file_404s_on_an_unknown_job(client: TestClient) -> None:
+    res = client.get("/api/agent-tools/resniff_file/999999")
+    assert res.status_code == 404, res.text
+
+
+def test_get_attempts_is_empty_before_any_repair_has_run(client: TestClient, sandbox: Path) -> None:
+    job, _ = _interrupted_dob_job(sandbox)
+    res = client.get(
+        "/api/agent-tools/get_attempts",
+        params={"job_id": job["id"], "issue_key": "validate:dob:null_in_required"},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json() == []
+
+
+def test_get_attempts_404s_on_an_unknown_job(client: TestClient) -> None:
+    res = client.get("/api/agent-tools/get_attempts", params={"job_id": 999999, "issue_key": "x"})
+    assert res.status_code == 404, res.text
+
+
+def test_write_proposal_writes_a_validated_repair_proposal(
+    client: TestClient, sandbox: Path, data_dir: Path
+) -> None:
+    job, field_id = _interrupted_dob_job(sandbox)
+    body: dict[str, Any] = {
+        "job_id": job["id"],
+        "issue_key": "validate:dob:null_in_required",
+        "target_type": "mapping",
+        "target_id": f"mappings.{field_id}",
+        "new_value": "strptime(dob, '%m%d%Y')::DATE",
+        "verified": {"rows_total": 15, "rows_pass": 15, "rows_fail": 0},
+        "rationale": "Source dates are MMDDYYYY with no separators.",
+    }
+    res = client.post("/api/agent-tools/write_proposal", json={"task": "repair", "body": body})
+    assert res.status_code == 200, res.text
+    path = Path(res.json()["path"])
+    assert path.exists()
+    assert path.parent == data_dir / "proposals" / "repair"
+
+    feed = client.get("/api/feed").json()
+    assert any("agent proposed a repair fix" in e["summary"] for e in feed["events"])

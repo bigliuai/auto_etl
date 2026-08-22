@@ -1,17 +1,13 @@
 """The agent tool surface (design §7): read_sample, list_masters, get_master,
-test_filename_pattern, check_expression, preview_expression, write_proposal.
+test_filename_pattern, check_expression, preview_expression, write_proposal, plus
+repair's four — try_expression, peek_rows, resniff_file, get_attempts.
 
 Unauthenticated by design — the caller is a sandboxed sub-agent or an MCP server
 proxying to it, not a browser session, and §2.1's read/write scopes (`data/samples`
-in, `data/proposals` out) are the boundary that matters here, not a login. Every
-route still round-trips through FastAPI, so every agent action that writes anything
-(today, only `write_proposal`) lands in `events` regardless of which of the three
-bridge modes called it.
-
-`try_expression`, `peek_rows`, `resniff_file` and `get_attempts` — `repair`'s tools —
-are not here yet: they read a job's real `work.duckdb` and `ai_interventions`, neither
-of which exists on this branch. `identify` and `map`'s five tools are the complete
-surface for now.
+in, `data/proposals` out, and for repair — §6.3 — this job's real `work.duckdb`) are
+the boundary that matters here, not a login. Every route still round-trips through
+FastAPI, so every agent action that writes anything lands in `events` regardless of
+which of the three bridge modes called it.
 """
 
 from __future__ import annotations
@@ -22,11 +18,17 @@ from fastapi import APIRouter, Query
 from pydantic import ValidationError
 
 from ...models.agent_tools import (
+    AttemptOut,
+    PeekRowsIn,
+    PeekRowsOut,
     PreviewIn,
     PreviewOut,
     ReadSampleOut,
+    ResniffOut,
     TestPatternIn,
     TestPatternOut,
+    TryExpressionIn,
+    TryExpressionOut,
     WriteProposalIn,
     WriteProposalOut,
 )
@@ -114,3 +116,35 @@ def write_proposal(body: WriteProposalIn) -> WriteProposalOut:
     except ValidationError as exc:
         raise Invalid(f"proposal failed validation: {exc}") from exc
     return WriteProposalOut(path=str(path))
+
+
+# ------------------------------------------------------------------- repair's tools
+
+
+@router.post("/try_expression", response_model=TryExpressionOut)
+def try_expression(body: TryExpressionIn) -> TryExpressionOut:
+    """§6.2's centerpiece — the candidate runs against every row of this job's real
+    `kept` table, not just the ones VALIDATE flagged, so a repair proposal arrives
+    already tested rather than merely reasoned about."""
+    return TryExpressionOut(**agent_tools_service.try_expression(body.job_id, body.field, body.expression))
+
+
+@router.post("/peek_rows", response_model=PeekRowsOut)
+def peek_rows(body: PeekRowsIn) -> PeekRowsOut:
+    """The raw source behind a set of failing rows (§6.3) — a bounded exception to
+    "samples only", capped server-side regardless of what `limit` asks for."""
+    rows = agent_tools_service.peek_rows(body.job_id, body.columns, body.where, body.limit)
+    return PeekRowsOut(rows=rows)
+
+
+@router.get("/resniff_file/{job_id}", response_model=ResniffOut)
+def resniff_file(job_id: int) -> ResniffOut:
+    """A deterministic re-measurement of this job's real file (§6.4) — removes the
+    guess for a delimiter, encoding or column-count fix."""
+    return ResniffOut(**agent_tools_service.resniff_file(job_id))
+
+
+@router.get("/get_attempts", response_model=list[AttemptOut])
+def get_attempts(job_id: int, issue_key: str) -> list[AttemptOut]:
+    """What has already been tried on this issue (§6.1), oldest first."""
+    return [AttemptOut(**row) for row in agent_tools_service.get_attempts(job_id, issue_key)]

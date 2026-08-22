@@ -56,6 +56,8 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("input_schemas", "filename_patterns_json", "TEXT"),
     # Generated files can be purged without deleting the job's audit trail.
     ("jobs", "output_purged_at", "TEXT"),
+    # agent-design_v1 §9 — the columns `identify`'s alignment claimed for this field.
+    ("mappings", "source_fields_json", "TEXT"),
 )
 
 

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
+from app.agent import bridge
 from app.main import create_app
 
 
@@ -16,6 +18,7 @@ def test_every_intake_route_requires_a_session(data_dir: Path) -> None:
     assert anon.post("/api/inbox/add", json={"path": "/tmp"}).status_code == 401
     assert anon.get("/api/feed").status_code == 401
     assert anon.get("/api/inbox/files").status_code == 401
+    assert anon.post("/api/inbox/files/1/identify").status_code == 401
 
 
 def test_fs_list_browses_the_server_filesystem(client: TestClient, sandbox: Path) -> None:
@@ -109,4 +112,65 @@ def test_inbox_files_lists_what_was_added(client: TestClient, csv_file: Path) ->
 
     assert len(files) == 1
     assert files[0]["path"] == str(csv_file)
+
+
+# --------------------------------------------------------------- POST .../identify
+
+
+def test_identify_404s_on_an_unknown_file(client: TestClient) -> None:
+    res = client.post("/api/inbox/files/999999/identify")
+    assert res.status_code == 404, res.text
+
+
+def test_identify_409s_on_a_file_already_claimed_by_a_schema(
+    client: TestClient, csv_file: Path
+) -> None:
+    master = client.post(
+        "/api/schemas/master",
+        json={
+            "name": "claims_master",
+            "description": "d",
+            "fields": [{"name": "member_id", "dtype": "VARCHAR", "required": True}],
+        },
+    ).json()
+    client.post(f"/api/schemas/master/{master['id']}/commit")
+    file_row = client.post("/api/inbox/add", json={"path": str(csv_file)}).json()["added"][0]
+    client.post(
+        "/api/schemas/input/from-file",
+        json={"file_id": file_row["id"], "vendor": "Acme", "master_schema_id": master["id"]},
+    )
+
+    res = client.post(f"/api/inbox/files/{file_row['id']}/identify")
+    assert res.status_code == 409, res.text
+
+
+def test_identify_returns_a_validated_proposal_in_stub_mode(
+    client: TestClient, csv_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AUTOETL_AGENT_MODE", "stub")
+    file_row = client.post("/api/inbox/add", json={"path": str(csv_file)}).json()["added"][0]
+    assert file_row["id"] == 1  # fixtures/proposals/identify.file-1.json is keyed to this
+
+    res = client.post(f"/api/inbox/files/{file_row['id']}/identify")
+
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["task"] == "identify"
+    assert body["file_id"] == 1
+    assert any(row["master_field"] == "dob" for row in body["alignment"])
+
+
+def test_identify_surfaces_a_bridge_failure_as_a_bad_gateway(
+    client: TestClient, csv_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    file_row = client.post("/api/inbox/add", json={"path": str(csv_file)}).json()["added"][0]
+
+    def _boom(task: str, context: dict) -> dict:
+        raise bridge.BridgeError("the gateway is unreachable")
+
+    monkeypatch.setattr(bridge, "run", _boom)
+    res = client.post(f"/api/inbox/files/{file_row['id']}/identify")
+
+    assert res.status_code == 502, res.text
+    assert "unreachable" in res.json()["detail"]
 

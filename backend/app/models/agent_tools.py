@@ -55,3 +55,58 @@ class WriteProposalIn(BaseModel):
 
 class WriteProposalOut(BaseModel):
     path: str
+
+
+# ------------------------------------------------------------------ repair's tools
+
+
+class TryExpressionIn(BaseModel):
+    job_id: int
+    field: str
+    expression: str
+
+
+class TryExpressionOut(BaseModel):
+    """design §6.2's shape: run against every row of this job's real `kept` table,
+    not just the ones that failed — "must still hold for the old rows", mechanical."""
+
+    parses: bool
+    error: str | None = None
+    rows_total: int = 0
+    rows_pass: int = 0
+    rows_fail: int = 0
+    failures: list[str] = []
+
+
+class PeekRowsIn(BaseModel):
+    job_id: int
+    columns: list[str] = Field(min_length=1)
+    where: str = ""
+    limit: int = 10
+
+
+class PeekRowsOut(BaseModel):
+    rows: list[dict[str, Any]] = []
+
+
+class ResniffOut(BaseModel):
+    """`fingerprint.sniff`'s own dict, plus the half-sentence `describe` composes —
+    a deterministic re-measurement, not a guess (design §6.4)."""
+
+    job_id: int
+    ext: str | None = None
+    delimiter: str | None = None
+    ncols: int | None = None
+    has_header: bool = False
+    row_width: int | None = None
+    encoding: str | None = None
+    header_hash: str | None = None
+    first_row_len: int | None = None
+    description: str
+
+
+class AttemptOut(BaseModel):
+    attempt_no: int
+    new_value: str | None = None
+    outcome: str
+    rationale: str | None = None

@@ -15,7 +15,7 @@
 --   mappings             one SQL expression per master field (§3.10)
 --
 -- Also present, transcribed with the ETL slice: jobs (§3.11), job_events (§3.12),
--- job_overrides (§3.13). Still in §3, not yet needed: ai_interventions.
+-- job_overrides (§3.13), ai_interventions (§3.13 — the repair agent's ledger).
 --
 -- Conventions (§3.0): INTEGER PK rowid aliases · ISO-8601 UTC TEXT timestamps ·
 -- 0/1 INTEGER booleans with CHECK · TEXT enums with explicit CHECK · FK cascade
@@ -290,6 +290,12 @@ CREATE TABLE IF NOT EXISTS mappings (
   syntax_ok       INTEGER CHECK (syntax_ok IS NULL OR syntax_ok IN (0,1)),
   last_edited_by  INTEGER REFERENCES users(id),
   last_edited_at  TEXT,
+  -- agent-design_v1 §9: {"fields": ["f_name","l_name"]} — the input columns `identify`
+  -- claimed this field from. Purpose is the check, not the record: `set_mapping` can
+  -- compare an expression's referenced columns against this and catch a right-shaped
+  -- value drawn from the wrong column, deterministically. NULL for a hand-written
+  -- mapping — a person editing the grid has no second claim to check themselves against.
+  source_fields_json TEXT,
   UNIQUE (input_schema_id, master_field_id)
 );
 
@@ -383,3 +389,35 @@ CREATE TABLE IF NOT EXISTS job_overrides (
 );
 
 CREATE INDEX IF NOT EXISTS ix_job_overrides_job ON job_overrides(job_id, target_type);
+
+
+-- ai_interventions (§3.13) — the durable ledger `repair` reasons and the budget
+-- manager counts against. One row per attempt, keyed by (job_id, issue_key,
+-- attempt_no) so `get_attempts` can hand the agent its own history in order and
+-- `budget.consumed` can COUNT(*) WHERE outcome='failed' without a second table.
+--
+-- evidence_json carries what the agent actually saw — offending values, peek_rows
+-- output, the prompt version — so a bad fix is traceable to the exact call that
+-- produced it, per §6.1.
+CREATE TABLE IF NOT EXISTS ai_interventions (
+  id            INTEGER PRIMARY KEY,
+  job_id        INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  issue_key     TEXT    NOT NULL,
+  attempt_no    INTEGER NOT NULL,
+  step          TEXT    CHECK (step IS NULL OR step IN
+                  ('import','precondition','map','validate','export')),
+  field_name    TEXT,
+  error_class   TEXT,
+  target_type   TEXT    CHECK (target_type IS NULL OR target_type IN
+                  ('metadata','mapping','precondition')),
+  target_id     TEXT,
+  new_value     TEXT,
+  evidence_json TEXT,
+  outcome       TEXT    NOT NULL CHECK (outcome IN
+                  ('proposed','applied','fixed','failed','reverted','rejected')),
+  rationale     TEXT,
+  created_at    TEXT    NOT NULL,
+  UNIQUE (job_id, issue_key, attempt_no)
+);
+
+CREATE INDEX IF NOT EXISTS ix_ai_interventions_issue ON ai_interventions(job_id, issue_key, attempt_no);

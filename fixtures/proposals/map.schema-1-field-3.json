@@ -1,0 +1,9 @@
+{
+  "task": "map",
+  "input_schema_id": 1,
+  "master_field_id": 3,
+  "expression_sql": "dob::DATE",
+  "source_fields": ["dob"],
+  "confidence": "high",
+  "rationale": "dob is already ISO-8601 (YYYY-MM-DD); a plain cast is sufficient. Verified on 2 sample rows, 2/2 match the regex."
+}

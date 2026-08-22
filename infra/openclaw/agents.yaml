@@ -4,10 +4,13 @@
 # living in one person's local state.
 #
 # MCP server: agent_tools_mcp.py, run from its own venv (infra/openclaw/.venv —
-# see requirements.txt for why it's separate from backend/.venv). Six tools so far:
-# read_sample, list_masters, get_master, test_filename_pattern, check_expression,
-# preview_expression — identify's and map's complete surface. write_proposal is
-# deliberately not registered here; see agent_tools_mcp.py's docstring.
+# see requirements.txt for why it's separate from backend/.venv). Ten read tools so
+# far: read_sample, list_masters, get_master, test_filename_pattern, check_expression,
+# preview_expression (identify's and map's complete surface), plus try_expression,
+# peek_rows, resniff_file, get_attempts (repair's). write_proposal is deliberately not
+# registered as one generic tool here; see agent_tools_mcp.py's docstring — each task
+# gets its own write_<task>_proposal instead (write_identify_proposal,
+# write_map_proposal, write_repair_proposal).
 #
 #   python3 -m venv infra/openclaw/.venv
 #   infra/openclaw/.venv/bin/pip install -r infra/openclaw/requirements.txt
@@ -23,7 +26,17 @@
 # with `"tools": ["autoetl__test_filename_pattern"]` and the backend's real answer,
 # not a guess.
 #
-# Task agents — identify, map, repair — are not registered yet. §2.2's design is
-# three OpenClaw agents (openclaw/identify, openclaw/map, openclaw/repair), each
-# with a workspace whose AGENTS.md renders from agent/prompts/<task>.v<n>.md, all
-# sharing this one MCP server. That waits on bridge.py's `bridge` mode (§11 step 2+).
+# Task agents — §2.2's design is three OpenClaw agents (openclaw/identify,
+# openclaw/map, openclaw/repair), each with a workspace whose AGENTS.md renders from
+# agent/prompts/<task>.v<n>.md, all sharing this one MCP server.
+#
+# openclaw/identify is registered and verified (agents/identify/, §11 step 4).
+# openclaw/map is registered and verified too (agents/map/, mirroring agents/identify/'s
+# AGENTS.md/IDENTITY.md/SOUL.md/TOOLS.md/USER.md/HEARTBEAT.md — `openclaw agents add
+# map --workspace infra/openclaw/agents/map`, §11 step 3): a live `AUTOETL_AGENT_MODE=
+# bridge` run against it called check_expression then preview_expression, then wrote
+# a valid MapProposal via write_map_proposal — read back by bridge.run and landed in
+# `events` as `actor=agent verb=proposed object_type=mapping`, no different from a
+# route hit directly. openclaw/repair's workspace is built the same way (agents/repair/)
+# and needs the same manual registration step before bridge.py's `bridge` mode can
+# reach it.

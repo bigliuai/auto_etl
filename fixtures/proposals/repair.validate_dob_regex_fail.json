@@ -1,0 +1,14 @@
+{
+  "task": "repair",
+  "job_id": 1,
+  "issue_key": "validate:dob:regex_fail",
+  "target_type": "mapping",
+  "target_id": "mappings.43",
+  "new_value": "strptime(dob_raw, '%m%d%Y')::DATE",
+  "verified": {
+    "rows_total": 2,
+    "rows_pass": 2,
+    "rows_fail": 0
+  },
+  "rationale": "Source dates are MMDDYYYY with no separators; the committed expression expected a parseable literal and returned NULL for every row. Verified against this job's full kept table via try_expression: 2/2 rows now pass the dob regex."
+}

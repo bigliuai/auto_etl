@@ -43,3 +43,8 @@ before you report it), and the full alignment as a list of
 `{master_field, source_fields, confidence, note}`. End with a one-paragraph
 rationale a human reviewer can check against the sample without re-deriving your
 reasoning.
+
+**`field_names` stays empty/null unless the file has no header row.** `read_sample`
+shows you the file as it is — if row 1 is a real header, the input columns already
+have names and inventing new ones is not your job. Only fill `field_names` in when
+the sample has no header at all and you are naming columns for a headerless file.

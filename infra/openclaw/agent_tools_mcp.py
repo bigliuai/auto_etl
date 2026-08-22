@@ -10,9 +10,9 @@ design §2.1's invariant intact under this transport too: every agent action sti
 round-trips through FastAPI and lands in `events`, whether the caller is this MCP
 process, `bridge.py`'s `direct` mode, or a test hitting the route directly.
 
-`write_proposal` is here as one tool per task (`write_identify_proposal`, and later
-`write_map_proposal` / `write_repair_proposal`) rather than one generic tool — an
-earlier version of this file assumed the proposal shape was per-*call* dynamic and
+`write_proposal` is here as one tool per task (`write_identify_proposal`,
+`write_map_proposal`, `write_repair_proposal`) rather than one generic
+tool — an earlier version of this file assumed the proposal shape was per-*call* dynamic and
 needed a client-injected tool for it (the notebook's `emit` trick, forcing structured
 output around the fact that OpenClaw's Gateway silently ignores `response_format`).
 That assumption was wrong: the shape varies per *task*, not per call, and each task
@@ -154,6 +154,96 @@ def write_identify_proposal(
         "rationale": rationale,
     }
     return _request("POST", "/write_proposal", body={"task": "identify", "body": body})
+
+
+@mcp.tool()
+def write_map_proposal(
+    input_schema_id: int,
+    master_field_id: int,
+    expression_sql: str,
+    source_fields: list[str],
+    confidence: str,
+    rationale: str,
+) -> dict:
+    """Submit your finished map proposal for one master field — the only write
+    channel, and the last tool you call for this field. `confidence` is one of
+    high/med/low. `source_fields` must match the alignment's declared source columns
+    for this field; the backend checks your expression actually references them.
+    Only call this after `expression_sql` has passed both `check_expression` and
+    `preview_expression`."""
+    body = {
+        "input_schema_id": input_schema_id,
+        "master_field_id": master_field_id,
+        "expression_sql": expression_sql,
+        "source_fields": source_fields,
+        "confidence": confidence,
+        "rationale": rationale,
+    }
+    return _request("POST", "/write_proposal", body={"task": "map", "body": body})
+
+
+# ------------------------------------------------------------------- repair's tools
+
+
+@mcp.tool()
+def try_expression(job_id: int, field: str, expression: str) -> dict:
+    """Run a candidate mapping expression against every row of this job's real,
+    already-imported table and report how many now pass the target field's regex —
+    the check that "must still hold for the old rows" is not just asserted."""
+    return _request("POST", "/try_expression",
+                    body={"job_id": job_id, "field": field, "expression": expression})
+
+
+@mcp.tool()
+def peek_rows(job_id: int, columns: list[str], where: str = "", limit: int = 10) -> dict:
+    """Up to 10 raw source rows behind a failure, for only the columns you name.
+    A deliberate, bounded exception to reading samples only — this job's real data,
+    capped server-side regardless of what `limit` asks for."""
+    return _request("POST", "/peek_rows",
+                    body={"job_id": job_id, "columns": columns, "where": where, "limit": limit})
+
+
+@mcp.tool()
+def resniff_file(job_id: int) -> dict:
+    """A deterministic re-measurement of this job's real file: delimiter, encoding,
+    column count. Call this instead of guessing when the cause is one of these —
+    it's something already measured, not a judgment call."""
+    return _request("GET", f"/resniff_file/{job_id}")
+
+
+@mcp.tool()
+def get_attempts(job_id: int, issue_key: str) -> list:
+    """What has already been tried on this issue, oldest first — call this before
+    proposing anything, so you don't repeat a theory already marked failed."""
+    return _request("GET", "/get_attempts", params={"job_id": job_id, "issue_key": issue_key})
+
+
+@mcp.tool()
+def write_repair_proposal(
+    job_id: int,
+    issue_key: str,
+    target_type: str,
+    target_id: str,
+    new_value: str,
+    rationale: str,
+    verified: dict | None = None,
+) -> dict:
+    """Submit your finished repair proposal — the only write channel, and the last
+    tool you call. `target_type` is one of metadata/mapping/precondition; `target_id`
+    uses the existing addressing vocabulary (e.g. "mappings.43"). `verified`, when
+    given, is `try_expression`'s own result — `{"rows_total": ..., "rows_pass": ...,
+    "rows_fail": ...}` — so the diff card shows what was actually tested rather than
+    take the rationale's word for it."""
+    body = {
+        "job_id": job_id,
+        "issue_key": issue_key,
+        "target_type": target_type,
+        "target_id": target_id,
+        "new_value": new_value,
+        "verified": verified,
+        "rationale": rationale,
+    }
+    return _request("POST", "/write_proposal", body={"task": "repair", "body": body})
 
 
 if __name__ == "__main__":

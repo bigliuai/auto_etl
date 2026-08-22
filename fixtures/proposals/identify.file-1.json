@@ -1,0 +1,42 @@
+{
+  "task": "identify",
+  "file_id": 1,
+  "vendor": "Acme Corp",
+  "master_schema_id": 1,
+  "confidence": "high",
+  "filename_patterns": ["^acme_claims_.*\\.csv$"],
+  "field_names": null,
+  "alignment": [
+    {
+      "master_field": "member_id",
+      "source_fields": ["member_id"],
+      "confidence": "high",
+      "note": "Sample values like 'M100' match the master regex ^[A-Z]\\d{3}$."
+    },
+    {
+      "master_field": "dob",
+      "source_fields": ["dob"],
+      "confidence": "high",
+      "note": "Sample values are in ISO-8601 format (YYYY-MM-DD)."
+    },
+    {
+      "master_field": "claim_amount",
+      "source_fields": ["paid_amt"],
+      "confidence": "high",
+      "note": "'paid_amt' contains decimal values consistent with the claim amount."
+    },
+    {
+      "master_field": "full_name",
+      "source_fields": [],
+      "confidence": "low",
+      "note": "Not provided in source file."
+    },
+    {
+      "master_field": "plan_code",
+      "source_fields": [],
+      "confidence": "low",
+      "note": "Not provided in source file."
+    }
+  ],
+  "rationale": "The input file columns map directly to the required fields of claims_master. Specifically, member_id, dob, and paid_amt align with member_id, dob, and claim_amount respectively. Values were verified against master regexes (member_id) and formats (dob). The filename pattern is specific to the Acme vendor as verified via test_filename_pattern."
+}

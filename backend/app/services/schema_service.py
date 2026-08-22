@@ -27,7 +27,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from ..core import clock
+from ..core import clock, config
 from ..db import connection, queries
 from ..etl import duckdb_util
 from ..models.enums import (
@@ -566,6 +566,10 @@ def create_input_from_file(
     vendor: str,
     master_schema_id: int | None,
     user: dict[str, Any] | None = None,
+    *,
+    filename_patterns: list[str] | None = None,
+    field_names: list[str] | None = None,
+    match_method: MatchMethod = MatchMethod.HUMAN,
 ) -> dict[str, Any]:
     """Draft an input schema from a fingerprinted file, deterministically.
 
@@ -573,6 +577,14 @@ def create_input_from_file(
     settings from `fingerprint_json`, the column list from the sample, a mapping stub per
     selected master field, and a suggested filename pattern. An output master is optional
     at this stage; it is required only when the draft is committed.
+
+    The three keyword args exist for `commit_identify_proposal`, not for the plain
+    deterministic path: `filename_patterns` overrides the auto-suggested one with what
+    `identify` verified via `test_filename_pattern`; `field_names` overrides a
+    headerless file's `col_01`-style names with what the agent read off the sample
+    values; `match_method` records that a classification came from `identify`, not a
+    person, for the same reason `attach_file` records `human` rather than leaving the
+    column to default.
     """
     with connection.transaction() as conn:
         file_row = conn.execute(
@@ -595,6 +607,7 @@ def create_input_from_file(
                 )
 
         fp = json.loads(file_row["fingerprint_json"])
+        patterns = filename_patterns or [suggest_filename_pattern(file_row["original_filename"])]
         cur = conn.execute(
             "INSERT INTO input_schemas (vendor, master_schema_id, version, status, "
             "file_format, delimiter, has_header, encoding, row_width, ncols, "
@@ -611,7 +624,7 @@ def create_input_from_file(
                 fp.get("row_width"),
                 fp.get("ncols"),
                 fingerprint.structure_fingerprint(fp),
-                _dump_patterns([suggest_filename_pattern(file_row["original_filename"])]),
+                _dump_patterns(patterns),
                 file_id,
                 user["id"] if user else None,
                 clock.iso_now(),
@@ -620,7 +633,10 @@ def create_input_from_file(
         schema_id = int(cur.lastrowid)
 
         sample = Path(file_row["sample_path"]) if file_row["sample_path"] else None
-        for ord_, (name, samples) in enumerate(_columns_from_sample(fp, sample), start=1):
+        columns = _columns_from_sample(fp, sample)
+        if field_names and len(field_names) == len(columns):
+            columns = [(name, samples) for name, (_, samples) in zip(field_names, columns)]
+        for ord_, (name, samples) in enumerate(columns, start=1):
             conn.execute(
                 "INSERT INTO input_fields (input_schema_id, ord, name, dtype_guess, "
                 "sample_values_json) VALUES (?, ?, ?, 'VARCHAR', ?)",
@@ -634,7 +650,7 @@ def create_input_from_file(
         # the unclaimed queue. It is not "matched" yet: only a committed schema is
         # live enough to claim a file for processing.
         _set_file_claim(
-            conn, file_id, InboxFileStatus.DRAFTING, MatchMethod.HUMAN, schema_id
+            conn, file_id, InboxFileStatus.DRAFTING, match_method, schema_id
         )
 
         event_service.record(
@@ -650,6 +666,46 @@ def create_input_from_file(
             detail={"file_id": file_id, "master_schema_id": master_schema_id},
         )
         return _input_row(conn, schema_id)
+
+
+def commit_identify_proposal(proposal: dict[str, Any], user: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Turn a reviewed `identify` proposal into a real draft input schema (design
+    §4.3): the deterministic path plus the one thing it cannot know — which input
+    columns the agent claims for which master field.
+
+    `create_input_from_file` does everything else identically; this only adds
+    `source_fields_json` per §9, from `proposal["alignment"]`, so a later mapping
+    expression can be checked against what was actually claimed rather than trusted
+    on its own say-so. The proposal file itself is removed on success — a proposal
+    that has become a real schema has nothing left to say that the schema does not.
+    """
+    row = create_input_from_file(
+        proposal["file_id"],
+        proposal["vendor"],
+        proposal["master_schema_id"],
+        user=user,
+        filename_patterns=proposal["filename_patterns"],
+        field_names=proposal.get("field_names"),
+        match_method=MatchMethod.AGENT,
+    )
+    schema_id = row["id"]
+
+    with connection.transaction() as conn:
+        fields_by_name = {f["name"]: f for f in _master_fields(conn, proposal["master_schema_id"])}
+        for align in proposal["alignment"]:
+            field = fields_by_name.get(align["master_field"])
+            if field is None or not align["source_fields"]:
+                continue
+            conn.execute(
+                "UPDATE mappings SET source_fields_json = ? "
+                "WHERE input_schema_id = ? AND master_field_id = ?",
+                (json.dumps({"fields": align["source_fields"]}), schema_id, field["id"]),
+            )
+
+    proposal_path = config.PROPOSALS_DIR / "identify" / f"file-{proposal['file_id']}.json"
+    proposal_path.unlink(missing_ok=True)
+
+    return get_input(schema_id)
 
 
 def _columns_from_sample(
