@@ -45,6 +45,23 @@ and applies them as **job-scoped overrides** — never to a committed schema. Ev
 under `backend/app/agent/` is the only code that talks to the agentic half; everything
 else is deterministic.
 
+## MongoDB Community Edition
+
+SQLite remains the transactional source of truth and DuckDB remains the ETL engine.
+For the MongoDB side challenge, immutable activity and agent audit events are mirrored
+as JSON-like documents into a local MongoDB Community Edition `autoetl.audit_events`
+collection. This is additive, so MongoDB downtime cannot corrupt or stop a job.
+
+Set `AUTOETL_MONGODB_ENABLED=1`, start local MongoDB, then backfill and verify:
+
+```bash
+. env/mac.env
+AUTOETL_MONGODB_ENABLED=1 .venv/bin/python scripts/sync_mongo_audit.py
+```
+
+Keep the mirror disabled until `mongod` is confirmed on the target machine, then set
+`AUTOETL_MONGODB_ENABLED=1`. `/api/health` reports MongoDB status and document count.
+
 ## Getting started
 
 The same four commands work on the laptop and on the GB10. The machine is detected;

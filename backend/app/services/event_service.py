@@ -18,7 +18,7 @@ import sqlite3
 from typing import Any
 
 from ..core import clock
-from ..db import connection
+from ..db import connection, mongo_audit
 from ..models.enums import EventActor, EventObjectType, EventVerb
 
 
@@ -81,7 +81,11 @@ def record(
             request_id,
         ),
     )
-    return int(cur.lastrowid)
+    event_id = int(cur.lastrowid)
+    row = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+    if row is not None:
+        mongo_audit.mirror_event(dict(row))
+    return event_id
 
 
 def recent(limit: int = 50, before_id: int | None = None) -> list[dict[str, Any]]:

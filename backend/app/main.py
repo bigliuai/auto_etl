@@ -15,7 +15,7 @@ from fastapi import FastAPI
 
 from .api import api_router, errors
 from .core import config
-from .db import connection
+from .db import connection, mongo_audit
 
 
 @asynccontextmanager
@@ -37,8 +37,8 @@ def create_app() -> FastAPI:
     app.include_router(api_router)
 
     @app.get("/api/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok"}
+    def health() -> dict[str, object]:
+        return {"status": "ok", "mongodb": mongo_audit.status()}
 
     return app
 

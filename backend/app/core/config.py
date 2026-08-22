@@ -100,3 +100,13 @@ SCRYPT_P = 1
 # 4 while building, so test accounts can be "test". Raise before this is in front of
 # anyone — override without a code change via AUTOETL_MIN_PASSWORD_LENGTH.
 MIN_PASSWORD_LENGTH = int(os.environ.get("AUTOETL_MIN_PASSWORD_LENGTH", "4"))
+
+
+# ---------------------------------------------------------------- MongoDB side challenge
+
+# SQLite remains the transactional source of truth for application state. When this
+# switch is on, immutable audit events are also mirrored into local MongoDB Community
+# Edition so agent evidence is queryable as natural JSON documents.
+MONGODB_ENABLED = os.environ.get("AUTOETL_MONGODB_ENABLED", "") == "1"
+MONGODB_URI = os.environ.get("AUTOETL_MONGODB_URI", "mongodb://127.0.0.1:27017")
+MONGODB_DATABASE = os.environ.get("AUTOETL_MONGODB_DATABASE", "autoetl")
