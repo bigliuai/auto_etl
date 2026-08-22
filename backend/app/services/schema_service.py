@@ -1266,6 +1266,27 @@ def check(schema_id: int, expression: str, kind: str = "mapping") -> duckdb_util
     return duckdb_util.check_expression(expression, schema, sample_path=sample)
 
 
+def preview(
+    schema_id: int, expression: str, master_field_id: int, rows: int = 20
+) -> dict[str, Any]:
+    """`preview_expression` (agent tool, design §5.2) — the same schema+sample bundle
+    `check` assembles, plus the one master field's regex to verdict against."""
+    with connection.read() as conn:
+        row = _require_input(conn, schema_id)
+        schema = _read_as(conn, row)
+        sample = _sample_for(conn, row)
+        field_row = conn.execute(
+            "SELECT * FROM master_fields WHERE id = ?", (master_field_id,)
+        ).fetchone()
+        if field_row is None:
+            raise NotFound(f"master field {master_field_id} does not exist")
+        field = dict(field_row)
+
+    return duckdb_util.preview_expression(
+        expression, schema, field, sample_path=sample, rows=rows
+    )
+
+
 # ------------------------------------------------------------------- matching
 
 

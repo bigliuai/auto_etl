@@ -56,9 +56,9 @@ def _null_source(columns: list[str]) -> str:
     return f"(SELECT {cols}) AS _src"
 
 
-def _sample_source(sample_path: Path, schema: dict[str, Any]) -> str | None:
-    """The first row of the file this schema was drafted from, read the way the schema
-    says to read it. None when it cannot be read that way at all.
+def _sample_source(sample_path: Path, schema: dict[str, Any], limit: int = 1) -> str | None:
+    """The first `limit` rows of the file this schema was drafted from, read the way
+    the schema says to read it. None when it cannot be read that way at all.
 
     Through IMPORT's own reader, not a `read_csv(sample, header=true)` of its own. The
     names DuckDB finds in the header row are what the vendor typed — `Member Nbr` —
@@ -70,11 +70,14 @@ def _sample_source(sample_path: Path, schema: dict[str, Any]) -> str | None:
     for SQL that was right all along. The delimiter was sniffed rather
     than read off the schema for the same reason, and a headerless file lost row 1 to a
     header it does not have. IMPORT imposes the field list on the file; so does this.
+
+    `limit` defaults to 1 — `check_expression`'s row-1 preview — and is widened only by
+    `preview_expression` (§5.2), which needs up to 20 rows to catch what row 1 hides.
     """
     from .importer import sample_sql   # local: importer imports this module's quoting
 
     try:
-        return f"({sample_sql(sample_path, schema)} LIMIT 1) AS _src"
+        return f"({sample_sql(sample_path, schema)} LIMIT {int(limit)}) AS _src"
     except StepError:
         # A fixed-width draft whose widths nobody has filled in yet has no way to be
         # sliced. Bind against the names alone rather than refuse to answer.
@@ -94,13 +97,13 @@ def _reads(con: Any, source: str) -> bool:
 
 
 def _bind_source(
-    con: Any, schema: dict[str, Any], sample_path: Path | None
+    con: Any, schema: dict[str, Any], sample_path: Path | None, *, limit: int = 1
 ) -> tuple[str, bool]:
     """(relation, is_live). Live means it carries real rows, so the expression can be
     evaluated rather than only planned — the difference between "this parses" and "this
     produces 1985-03-14 from 03141985"."""
     if sample_path is not None and sample_path.exists():
-        sample = _sample_source(sample_path, schema)
+        sample = _sample_source(sample_path, schema, limit=limit)
         if sample is not None and _reads(con, sample):
             return sample, True
     return _null_source(sql_expression_columns(schema.get("fields") or [])), False
@@ -160,6 +163,87 @@ def check_expression(
         return CheckResult(ok=True)
     finally:
         con.close()
+
+
+def preview_expression(
+    expression: str,
+    schema: dict[str, Any],
+    master_field: dict[str, Any],
+    *,
+    sample_path: Path | None = None,
+    rows: int = 20,
+) -> dict[str, Any]:
+    """Design §5.2: run `expression` over up to `rows` sample rows and verdict each
+    output against `master_field`'s regex — the question `check_expression`'s row-1
+    preview cannot answer, because row 2 is where the blank and the two-digit year
+    live.
+
+    The verdict predicate is `validator._failure_report`'s, not a second one written
+    in Python `re`: a required NULL fails, and a non-NULL value fails only when it does
+    not `regexp_matches` the regex, so what passes here is what will pass VALIDATE.
+    """
+    expr = (expression or "").strip()
+    if (rejected := _rejected(expr)) is not None:
+        return {"ok": False, "error": rejected.error}
+
+    import duckdb
+
+    con = duckdb.connect(":memory:")
+    try:
+        source, live = _bind_source(con, schema, sample_path, limit=rows)
+        if not live:
+            return {"ok": False, "error": "no sample rows available to preview against"}
+
+        input_cols = sql_expression_columns(schema.get("fields") or [])
+        in_alias = {c: f"in__{c}" for c in input_cols}
+        select_cols = ", ".join(
+            f"{_ident(c)} AS {_ident(alias)}" for c, alias in in_alias.items()
+        )
+        regex = master_field.get("regex")
+        required = bool(master_field.get("required"))
+        out_expr = f"({expr})"
+
+        checks = []
+        if required:
+            checks.append(f"{out_expr} IS NULL")
+        if regex:
+            checks.append(
+                f"({out_expr} IS NOT NULL AND "
+                f"NOT regexp_matches(CAST({out_expr} AS VARCHAR), {_literal(regex)}))"
+            )
+        fail_expr = " OR ".join(checks) if checks else "FALSE"
+
+        sql = (
+            f"SELECT {select_cols}{', ' if select_cols else ''}"
+            f"CAST({out_expr} AS VARCHAR) AS _out, ({fail_expr}) AS _fail "
+            f"FROM {source} LIMIT {int(rows)}"
+        )
+        try:
+            rows_out = con.execute(sql).fetchall()
+            colnames = [d[0] for d in con.description]
+        except Exception as exc:
+            return {"ok": False, "error": _message(exc)}
+    finally:
+        con.close()
+
+    values, passed = [], 0
+    for record in rows_out:
+        row = dict(zip(colnames, record))
+        fail = bool(row.pop("_fail"))
+        out = row.pop("_out")
+        inputs = {alias[len("in__"):]: v for alias, v in row.items()}
+        ok = not fail
+        passed += ok
+        values.append({"in": inputs, "out": out, "ok": ok})
+
+    return {
+        "ok": True,
+        "rows": len(values),
+        "pass": passed,
+        "fail": len(values) - passed,
+        "regex": regex,
+        "values": values,
+    }
 
 
 def check_precondition(

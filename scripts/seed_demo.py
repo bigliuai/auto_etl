@@ -158,7 +158,8 @@ def main() -> None:
     print(f"✔ user          {user['email']} / {DEMO_PASSWORD}")
     print(f"✔ master schema {master['name']} ({len(master['fields'])} fields, committed)")
     if schema:
-        print(f"✔ input schema  {schema['system_name']} — matches {schema['filename_pattern']}")
+        patterns = ", ".join(schema["filename_patterns"])
+        print(f"✔ input schema  {schema['system_name']} — matches {patterns}")
     if copied:
         print(f"✔ fixtures      {copied} file(s) copied into {config.INBOX_DIR / 'demo'}")
 

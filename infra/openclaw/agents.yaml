@@ -1,2 +1,29 @@
-# Sub-agents: triage · schema-draft · fix-it. Toolset: read_file_head, check_sql,
-# list_committed_schemas, write_proposal — each an HTTP tool calling back into FastAPI.
+# OpenClaw registration for AutoETL (design §7, §11 step 1) — not a config file
+# OpenClaw reads; a record of the commands that produce ~/.openclaw/openclaw.json's
+# `mcp.servers.autoetl` entry, so the registration is reproducible rather than only
+# living in one person's local state.
+#
+# MCP server: agent_tools_mcp.py, run from its own venv (infra/openclaw/.venv —
+# see requirements.txt for why it's separate from backend/.venv). Six tools so far:
+# read_sample, list_masters, get_master, test_filename_pattern, check_expression,
+# preview_expression — identify's and map's complete surface. write_proposal is
+# deliberately not registered here; see agent_tools_mcp.py's docstring.
+#
+#   python3 -m venv infra/openclaw/.venv
+#   infra/openclaw/.venv/bin/pip install -r infra/openclaw/requirements.txt
+#   openclaw mcp add autoetl \
+#     --command "$(pwd)/infra/openclaw/.venv/bin/python" \
+#     --arg "$(pwd)/infra/openclaw/agent_tools_mcp.py" \
+#     --cwd "$(pwd)/infra/openclaw" \
+#     --env "AUTOETL_API_URL=http://127.0.0.1:8000/api/agent-tools"
+#   openclaw mcp probe autoetl        # confirms tool discovery before trusting it
+#
+# Verified end to end against a running `openclaw/main`: asking it to call
+# autoetl__test_filename_pattern and report the result back gets a `toolSummary`
+# with `"tools": ["autoetl__test_filename_pattern"]` and the backend's real answer,
+# not a guess.
+#
+# Task agents — identify, map, repair — are not registered yet. §2.2's design is
+# three OpenClaw agents (openclaw/identify, openclaw/map, openclaw/repair), each
+# with a workspace whose AGENTS.md renders from agent/prompts/<task>.v<n>.md, all
+# sharing this one MCP server. That waits on bridge.py's `bridge` mode (§11 step 2+).

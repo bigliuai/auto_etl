@@ -1,0 +1,5 @@
+# Pinned deliberately — mcp>=2.0's own dependency set (starlette, pydantic) is newer
+# than backend/requirements.txt tolerates, which is why this lives in its own venv
+# (infra/openclaw/.venv) rather than backend/.venv. This process only ever talks to
+# the backend over HTTP, never imports it, so the two never need to agree.
+mcp==2.0.0

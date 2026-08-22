@@ -1,1 +1,1 @@
-"""The three tasks that cross the bridge: triage, draft_schema, fix_issue (§4)."""
+"""The three tasks that cross the bridge: identify, map, repair (agent-design_v1 §3)."""
