@@ -58,6 +58,11 @@ make demo     # end-to-end smoke test, asserts the parquet output
 make reset    # wipe runtime state and re-seed — safe mid-demo
 ```
 
+`make setup` prefers Python 3.13, 3.12, or 3.11 when available so pinned binary
+wheels install quickly instead of compiling DuckDB under a newer unsupported Python.
+`PYTHON_BIN=/path/to/python` overrides the selection. `make demo` is a real 320-row
+file-to-Parquet assertion and exits non-zero if the deterministic pipeline fails.
+
 ### Developing on a laptop
 
 Full simulation. OpenClaw, OpenShell, and NemoClaw all run on macOS; only local

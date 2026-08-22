@@ -1,3 +1,321 @@
-claim_number,member_number,date_of_birth,amount_paid
-V201,M300,04/05/1992,$150.00
-V202,M301,12/31/1980,$92.75
+claim_ref,member_ref,birth_date,amount_paid,event_date,insured_name,given_name,surname,cat,status,loss_amount,mailing_address,addr1,locality,region,postal_code
+NV-00001,M000,1965-02-03,"$22,641.11",2021-11-25,Christine Harris,,,EQK,C,"$22,641.11","100 Madison St, New York, NY 10001",,,,
+NV-00002,M001,04-MAR-1965,$142.63,26-NOV-2021,,Amina,Okafor,WND,PD,$142.63,,101 Madison St,Brooklyn,NY,10002
+NV-00003,M002,19650402,$159.76,20211127,"Harris, Christine",,,FLD,O,$159.76,"102 Madison St, Queens, NY 10003",,,,
+NV-00004,M003,05/01/1965,$176.89,11/28/2021,Priya Patel,,,EQK,C,$176.89,,103 Madison St,New York,NY,10004
+NV-00005,M004,1965-05-30,$194.02,2021-11-29,,Daniel,Kim,WND,PD,$194.02,"104 Madison St, Brooklyn, NY 10005",,,,
+NV-00006,M005,28-JUN-1965,$211.15,30-NOV-2021,"Harris, Christine",,,FLD,O,$211.15,,105 Madison St,Queens,NY,10006
+NV-00007,M006,19650727,$228.28,20211201,Christine Harris,,,EQK,C,$228.28,"106 Madison St, New York, NY 10007",,,,
+NV-00008,M007,08/25/1965,$245.41,12/02/2021,,Amina,Okafor,WND,PD,$245.41,,107 Madison St,Brooklyn,NY,10008
+NV-00009,M008,1965-09-23,$262.54,2021-12-03,"Harris, Christine",,,FLD,O,$262.54,"108 Madison St, Queens, NY 10009",,,,
+NV-00010,M009,22-OCT-1965,$279.67,04-DEC-2021,Priya Patel,,,EQK,C,$279.67,,109 Madison St,New York,NY,10010
+NV-00011,M010,19651120,$296.80,20211205,,Daniel,Kim,WND,PD,$296.80,"110 Madison St, Brooklyn, NY 10011",,,,
+NV-00012,M011,12/19/1965,$313.93,12/06/2021,"Harris, Christine",,,FLD,O,$313.93,,111 Madison St,Queens,NY,10012
+NV-00013,M012,1966-01-17,$331.06,2021-12-07,Christine Harris,,,EQK,C,$331.06,"112 Madison St, New York, NY 10013",,,,
+NV-00014,M013,15-FEB-1966,$348.19,08-DEC-2021,,Amina,Okafor,WND,PD,$348.19,,113 Madison St,Brooklyn,NY,10014
+NV-00015,M014,19660316,$365.32,20211209,"Harris, Christine",,,FLD,O,$365.32,"114 Madison St, Queens, NY 10015",,,,
+NV-00016,M015,04/14/1966,$382.45,12/10/2021,Priya Patel,,,EQK,C,$382.45,,115 Madison St,New York,NY,10016
+NV-00017,M016,1966-05-13,$399.58,2021-12-11,,Daniel,Kim,WND,PD,$399.58,"116 Madison St, Brooklyn, NY 10017",,,,
+NV-00018,M017,11-JUN-1966,$416.71,12-DEC-2021,"Harris, Christine",,,FLD,O,$416.71,,117 Madison St,Queens,NY,10018
+NV-00019,M018,19660710,$433.84,20211213,Christine Harris,,,EQK,C,$433.84,"118 Madison St, New York, NY 10019",,,,
+NV-00020,M019,08/08/1966,$450.97,12/14/2021,,Amina,Okafor,WND,PD,$450.97,,119 Madison St,Brooklyn,NY,10020
+NV-00021,M020,1966-09-06,$468.10,2021-12-15,"Harris, Christine",,,FLD,O,$468.10,"120 Madison St, Queens, NY 10021",,,,
+NV-00022,M021,05-OCT-1966,$485.23,16-DEC-2021,Priya Patel,,,EQK,C,$485.23,,121 Madison St,New York,NY,10022
+NV-00023,M022,19661103,$502.36,20211217,,Daniel,Kim,WND,PD,$502.36,"122 Madison St, Brooklyn, NY 10023",,,,
+NV-00024,M023,12/02/1966,$519.49,12/18/2021,"Harris, Christine",,,FLD,O,$519.49,,123 Madison St,Queens,NY,10024
+NV-00025,M024,1966-12-31,$536.62,2021-12-19,Christine Harris,,,EQK,C,$536.62,"124 Madison St, New York, NY 10025",,,,
+NV-00026,M025,29-JAN-1967,$553.75,20-DEC-2021,,Amina,Okafor,WND,PD,$553.75,,125 Madison St,Brooklyn,NY,10026
+NV-00027,M026,19670227,$570.88,20211221,"Harris, Christine",,,FLD,O,$570.88,"126 Madison St, Queens, NY 10027",,,,
+NV-00028,M027,03/28/1967,$588.01,12/22/2021,Priya Patel,,,EQK,C,$588.01,,127 Madison St,New York,NY,10028
+NV-00029,M028,1967-04-26,$605.14,2021-12-23,,Daniel,Kim,WND,PD,$605.14,"128 Madison St, Brooklyn, NY 10029",,,,
+NV-00030,M029,25-MAY-1967,$622.27,24-DEC-2021,"Harris, Christine",,,FLD,O,$622.27,,129 Madison St,Queens,NY,10030
+NV-00031,M030,19670623,$639.40,20211225,Christine Harris,,,EQK,C,$639.40,"130 Madison St, New York, NY 10031",,,,
+NV-00032,M031,07/22/1967,$656.53,12/26/2021,,Amina,Okafor,WND,PD,$656.53,,131 Madison St,Brooklyn,NY,10032
+NV-00033,M032,1967-08-20,$673.66,2021-12-27,"Harris, Christine",,,FLD,O,$673.66,"132 Madison St, Queens, NY 10033",,,,
+NV-00034,M033,18-SEP-1967,$690.79,28-DEC-2021,Priya Patel,,,EQK,C,$690.79,,133 Madison St,New York,NY,10034
+NV-00035,M034,19671017,$707.92,20211229,,Daniel,Kim,WND,PD,$707.92,"134 Madison St, Brooklyn, NY 10035",,,,
+NV-00036,M035,11/15/1967,$725.05,12/30/2021,"Harris, Christine",,,FLD,O,$725.05,,135 Madison St,Queens,NY,10036
+NV-00037,M036,1967-12-14,$742.18,2021-12-31,Christine Harris,,,EQK,C,$742.18,"136 Madison St, New York, NY 10037",,,,
+NV-00038,M037,12-JAN-1968,$759.31,01-JAN-2022,,Amina,Okafor,WND,PD,$759.31,,137 Madison St,Brooklyn,NY,10038
+NV-00039,M038,19680210,$776.44,20220102,"Harris, Christine",,,FLD,O,$776.44,"138 Madison St, Queens, NY 10039",,,,
+NV-00040,M039,03/10/1968,$793.57,01/03/2022,Priya Patel,,,EQK,C,$793.57,,139 Madison St,New York,NY,10040
+NV-00041,M040,1968-04-08,"$22,641.11",2022-01-04,,Daniel,Kim,WND,PD,"$22,641.11","140 Madison St, Brooklyn, NY 10041",,,,
+NV-00042,M041,07-MAY-1968,$827.83,05-JAN-2022,"Harris, Christine",,,FLD,O,$827.83,,141 Madison St,Queens,NY,10042
+NV-00043,M042,19680605,$844.96,20220106,Christine Harris,,,EQK,C,$844.96,"142 Madison St, New York, NY 10043",,,,
+NV-00044,M043,07/04/1968,$862.09,01/07/2022,,Amina,Okafor,WND,PD,$862.09,,143 Madison St,Brooklyn,NY,10044
+NV-00045,M044,1968-08-02,$879.22,2022-01-08,"Harris, Christine",,,FLD,O,$879.22,"144 Madison St, Queens, NY 10045",,,,
+NV-00046,M045,31-AUG-1968,$896.35,09-JAN-2022,Priya Patel,,,EQK,C,$896.35,,145 Madison St,New York,NY,10046
+NV-00047,M046,19680929,$913.48,20220110,,Daniel,Kim,WND,PD,$913.48,"146 Madison St, Brooklyn, NY 10047",,,,
+NV-00048,M047,10/28/1968,$930.61,01/11/2022,"Harris, Christine",,,FLD,O,$930.61,,147 Madison St,Queens,NY,10048
+NV-00049,M048,1968-11-26,$947.74,2022-01-12,Christine Harris,,,EQK,C,$947.74,"148 Madison St, New York, NY 10049",,,,
+NV-00050,M049,25-DEC-1968,$964.87,13-JAN-2022,,Amina,Okafor,WND,PD,$964.87,,149 Madison St,Brooklyn,NY,10050
+NV-00051,M050,19690123,$982.00,20220114,"Harris, Christine",,,FLD,O,$982.00,"150 Madison St, Queens, NY 10051",,,,
+NV-00052,M051,02/21/1969,$999.13,01/15/2022,Priya Patel,,,EQK,C,$999.13,,151 Madison St,New York,NY,10052
+NV-00053,M052,1969-03-22,"$1,016.26",2022-01-16,,Daniel,Kim,WND,PD,"$1,016.26","152 Madison St, Brooklyn, NY 10053",,,,
+NV-00054,M053,20-APR-1969,"$1,033.39",17-JAN-2022,"Harris, Christine",,,FLD,O,"$1,033.39",,153 Madison St,Queens,NY,10054
+NV-00055,M054,19690519,"$1,050.52",20220118,Christine Harris,,,EQK,C,"$1,050.52","154 Madison St, New York, NY 10055",,,,
+NV-00056,M055,06/17/1969,"$1,067.65",01/19/2022,,Amina,Okafor,WND,PD,"$1,067.65",,155 Madison St,Brooklyn,NY,10056
+NV-00057,M056,1969-07-16,"$1,084.78",2022-01-20,"Harris, Christine",,,FLD,O,"$1,084.78","156 Madison St, Queens, NY 10057",,,,
+NV-00058,M057,14-AUG-1969,"$1,101.91",21-JAN-2022,Priya Patel,,,EQK,C,"$1,101.91",,157 Madison St,New York,NY,10058
+NV-00059,M058,19690912,"$1,119.04",20220122,,Daniel,Kim,WND,PD,"$1,119.04","158 Madison St, Brooklyn, NY 10059",,,,
+NV-00060,M059,10/11/1969,"$1,136.17",01/23/2022,"Harris, Christine",,,FLD,O,"$1,136.17",,159 Madison St,Queens,NY,10060
+NV-00061,M060,1969-11-09,"$1,153.30",2022-01-24,Christine Harris,,,EQK,C,"$1,153.30","160 Madison St, New York, NY 10061",,,,
+NV-00062,M061,08-DEC-1969,"$1,170.43",25-JAN-2022,,Amina,Okafor,WND,PD,"$1,170.43",,161 Madison St,Brooklyn,NY,10062
+NV-00063,M062,19700106,"$1,187.56",20220126,"Harris, Christine",,,FLD,O,"$1,187.56","162 Madison St, Queens, NY 10063",,,,
+NV-00064,M063,02/04/1970,"$1,204.69",01/27/2022,Priya Patel,,,EQK,C,"$1,204.69",,163 Madison St,New York,NY,10064
+NV-00065,M064,1970-03-05,"$1,221.82",2022-01-28,,Daniel,Kim,WND,PD,"$1,221.82","164 Madison St, Brooklyn, NY 10065",,,,
+NV-00066,M065,03-APR-1970,"$1,238.95",29-JAN-2022,"Harris, Christine",,,FLD,O,"$1,238.95",,165 Madison St,Queens,NY,10066
+NV-00067,M066,19700502,"$1,256.08",20220130,Christine Harris,,,EQK,C,"$1,256.08","166 Madison St, New York, NY 10067",,,,
+NV-00068,M067,05/31/1970,"$1,273.21",01/31/2022,,Amina,Okafor,WND,PD,"$1,273.21",,167 Madison St,Brooklyn,NY,10068
+NV-00069,M068,1970-06-29,"$1,290.34",2022-02-01,"Harris, Christine",,,FLD,O,"$1,290.34","168 Madison St, Queens, NY 10069",,,,
+NV-00070,M069,28-JUL-1970,"$1,307.47",02-FEB-2022,Priya Patel,,,EQK,C,"$1,307.47",,169 Madison St,New York,NY,10070
+NV-00071,M070,19700826,"$1,324.60",20220203,,Daniel,Kim,WND,PD,"$1,324.60","170 Madison St, Brooklyn, NY 10071",,,,
+NV-00072,M071,09/24/1970,"$1,341.73",02/04/2022,"Harris, Christine",,,FLD,O,"$1,341.73",,171 Madison St,Queens,NY,10072
+NV-00073,M072,1970-10-23,"$1,358.86",2022-02-05,Christine Harris,,,EQK,C,"$1,358.86","172 Madison St, New York, NY 10073",,,,
+NV-00074,M073,21-NOV-1970,"$1,375.99",06-FEB-2022,,Amina,Okafor,WND,PD,"$1,375.99",,173 Madison St,Brooklyn,NY,10074
+NV-00075,M074,19701220,"$1,393.12",20220207,"Harris, Christine",,,FLD,O,"$1,393.12","174 Madison St, Queens, NY 10075",,,,
+NV-00076,M075,01/18/1971,"$1,410.25",02/08/2022,Priya Patel,,,EQK,C,"$1,410.25",,175 Madison St,New York,NY,10076
+NV-00077,M076,1971-02-16,"$1,427.38",2022-02-09,,Daniel,Kim,WND,PD,"$1,427.38","176 Madison St, Brooklyn, NY 10077",,,,
+NV-00078,M077,17-MAR-1971,"$1,444.51",10-FEB-2022,"Harris, Christine",,,FLD,O,"$1,444.51",,177 Madison St,Queens,NY,10078
+NV-00079,M078,19710415,"$1,461.64",20220211,Christine Harris,,,EQK,C,"$1,461.64","178 Madison St, New York, NY 10079",,,,
+NV-00080,M079,05/14/1971,"$1,478.77",02/12/2022,,Amina,Okafor,WND,PD,"$1,478.77",,179 Madison St,Brooklyn,NY,10080
+NV-00081,M080,1971-06-12,"$22,641.11",2022-02-13,"Harris, Christine",,,FLD,O,"$22,641.11","180 Madison St, Queens, NY 10001",,,,
+NV-00082,M081,11-JUL-1971,"$1,513.03",14-FEB-2022,Priya Patel,,,EQK,C,"$1,513.03",,181 Madison St,New York,NY,10002
+NV-00083,M082,19710809,"$1,530.16",20220215,,Daniel,Kim,WND,PD,"$1,530.16","182 Madison St, Brooklyn, NY 10003",,,,
+NV-00084,M083,09/07/1971,"$1,547.29",02/16/2022,"Harris, Christine",,,FLD,O,"$1,547.29",,183 Madison St,Queens,NY,10004
+NV-00085,M084,1971-10-06,"$1,564.42",2022-02-17,Christine Harris,,,EQK,C,"$1,564.42","184 Madison St, New York, NY 10005",,,,
+NV-00086,M085,04-NOV-1971,"$1,581.55",18-FEB-2022,,Amina,Okafor,WND,PD,"$1,581.55",,185 Madison St,Brooklyn,NY,10006
+NV-00087,M086,19711203,"$1,598.68",20220219,"Harris, Christine",,,FLD,O,"$1,598.68","186 Madison St, Queens, NY 10007",,,,
+NV-00088,M087,01/01/1972,"$1,615.81",02/20/2022,Priya Patel,,,EQK,C,"$1,615.81",,187 Madison St,New York,NY,10008
+NV-00089,M088,1972-01-30,"$1,632.94",2022-02-21,,Daniel,Kim,WND,PD,"$1,632.94","188 Madison St, Brooklyn, NY 10009",,,,
+NV-00090,M089,28-FEB-1972,"$1,650.07",22-FEB-2022,"Harris, Christine",,,FLD,O,"$1,650.07",,189 Madison St,Queens,NY,10010
+NV-00091,M090,19720328,"$1,667.20",20220223,Christine Harris,,,EQK,C,"$1,667.20","190 Madison St, New York, NY 10011",,,,
+NV-00092,M091,04/26/1972,"$1,684.33",02/24/2022,,Amina,Okafor,WND,PD,"$1,684.33",,191 Madison St,Brooklyn,NY,10012
+NV-00093,M092,1972-05-25,"$1,701.46",2022-02-25,"Harris, Christine",,,FLD,O,"$1,701.46","192 Madison St, Queens, NY 10013",,,,
+NV-00094,M093,23-JUN-1972,"$1,718.59",26-FEB-2022,Priya Patel,,,EQK,C,"$1,718.59",,193 Madison St,New York,NY,10014
+NV-00095,M094,19720722,"$1,735.72",20220227,,Daniel,Kim,WND,PD,"$1,735.72","194 Madison St, Brooklyn, NY 10015",,,,
+NV-00096,M095,08/20/1972,"$1,752.85",02/28/2022,"Harris, Christine",,,FLD,O,"$1,752.85",,195 Madison St,Queens,NY,10016
+NV-00097,M096,1972-09-18,"$1,769.98",2022-03-01,Christine Harris,,,EQK,C,"$1,769.98","196 Madison St, New York, NY 10017",,,,
+NV-00098,M097,17-OCT-1972,"$1,787.11",02-MAR-2022,,Amina,Okafor,WND,PD,"$1,787.11",,197 Madison St,Brooklyn,NY,10018
+NV-00099,M098,19721115,"$1,804.24",20220303,"Harris, Christine",,,FLD,O,"$1,804.24","198 Madison St, Queens, NY 10019",,,,
+NV-00100,M099,12/14/1972,"$1,821.37",03/04/2022,Priya Patel,,,EQK,C,"$1,821.37",,199 Madison St,New York,NY,10020
+NV-00101,M100,1973-01-12,"$1,838.50",2022-03-05,,Daniel,Kim,WND,PD,"$1,838.50","200 Madison St, Brooklyn, NY 10021",,,,
+NV-00102,M101,10-FEB-1973,"$1,855.63",06-MAR-2022,"Harris, Christine",,,FLD,O,"$1,855.63",,201 Madison St,Queens,NY,10022
+NV-00103,M102,19730311,"$1,872.76",20220307,Christine Harris,,,EQK,C,"$1,872.76","202 Madison St, New York, NY 10023",,,,
+NV-00104,M103,04/09/1973,"$1,889.89",03/08/2022,,Amina,Okafor,WND,PD,"$1,889.89",,203 Madison St,Brooklyn,NY,10024
+NV-00105,M104,1973-05-08,"$1,907.02",2022-03-09,"Harris, Christine",,,FLD,O,"$1,907.02","204 Madison St, Queens, NY 10025",,,,
+NV-00106,M105,06-JUN-1973,"$1,924.15",10-MAR-2022,Priya Patel,,,EQK,C,"$1,924.15",,205 Madison St,New York,NY,10026
+NV-00107,M106,19730705,"$1,941.28",20220311,,Daniel,Kim,WND,PD,"$1,941.28","206 Madison St, Brooklyn, NY 10027",,,,
+NV-00108,M107,08/03/1973,"$1,958.41",03/12/2022,"Harris, Christine",,,FLD,O,"$1,958.41",,207 Madison St,Queens,NY,10028
+NV-00109,M108,1973-09-01,"$1,975.54",2022-03-13,Christine Harris,,,EQK,C,"$1,975.54","208 Madison St, New York, NY 10029",,,,
+NV-00110,M109,30-SEP-1973,"$1,992.67",14-MAR-2022,,Amina,Okafor,WND,PD,"$1,992.67",,209 Madison St,Brooklyn,NY,10030
+NV-00111,M110,19731029,"$2,009.80",20220315,"Harris, Christine",,,FLD,O,"$2,009.80","210 Madison St, Queens, NY 10031",,,,
+NV-00112,M111,11/27/1973,"$2,026.93",03/16/2022,Priya Patel,,,EQK,C,"$2,026.93",,211 Madison St,New York,NY,10032
+NV-00113,M112,1973-12-26,"$2,044.06",2022-03-17,,Daniel,Kim,WND,PD,"$2,044.06","212 Madison St, Brooklyn, NY 10033",,,,
+NV-00114,M113,24-JAN-1974,"$2,061.19",18-MAR-2022,"Harris, Christine",,,FLD,O,"$2,061.19",,213 Madison St,Queens,NY,10034
+NV-00115,M114,19740222,"$2,078.32",20220319,Christine Harris,,,EQK,C,"$2,078.32","214 Madison St, New York, NY 10035",,,,
+NV-00116,M115,03/23/1974,"$2,095.45",03/20/2022,,Amina,Okafor,WND,PD,"$2,095.45",,215 Madison St,Brooklyn,NY,10036
+NV-00117,M116,1974-04-21,"$2,112.58",2022-03-21,"Harris, Christine",,,FLD,O,"$2,112.58","216 Madison St, Queens, NY 10037",,,,
+NV-00118,M117,20-MAY-1974,"$2,129.71",22-MAR-2022,Priya Patel,,,EQK,C,"$2,129.71",,217 Madison St,New York,NY,10038
+NV-00119,M118,19740618,"$2,146.84",20220323,,Daniel,Kim,WND,PD,"$2,146.84","218 Madison St, Brooklyn, NY 10039",,,,
+NV-00120,M119,07/17/1974,"$2,163.97",03/24/2022,"Harris, Christine",,,FLD,O,"$2,163.97",,219 Madison St,Queens,NY,10040
+NV-00121,M120,1974-08-15,"$22,641.11",2021-11-25,Christine Harris,,,EQK,C,"$22,641.11","220 Madison St, New York, NY 10041",,,,
+NV-00122,M121,13-SEP-1974,"$2,198.23",26-NOV-2021,,Amina,Okafor,WND,PD,"$2,198.23",,221 Madison St,Brooklyn,NY,10042
+NV-00123,M122,19741012,"$2,215.36",20211127,"Harris, Christine",,,FLD,O,"$2,215.36","222 Madison St, Queens, NY 10043",,,,
+NV-00124,M123,11/10/1974,"$2,232.49",11/28/2021,Priya Patel,,,EQK,C,"$2,232.49",,223 Madison St,New York,NY,10044
+NV-00125,M124,1974-12-09,"$2,249.62",2021-11-29,,Daniel,Kim,WND,PD,"$2,249.62","224 Madison St, Brooklyn, NY 10045",,,,
+NV-00126,M125,07-JAN-1975,"$2,266.75",30-NOV-2021,"Harris, Christine",,,FLD,O,"$2,266.75",,225 Madison St,Queens,NY,10046
+NV-00127,M126,19750205,"$2,283.88",20211201,Christine Harris,,,EQK,C,"$2,283.88","226 Madison St, New York, NY 10047",,,,
+NV-00128,M127,03/06/1975,"$2,301.01",12/02/2021,,Amina,Okafor,WND,PD,"$2,301.01",,227 Madison St,Brooklyn,NY,10048
+NV-00129,M128,1975-04-04,"$2,318.14",2021-12-03,"Harris, Christine",,,FLD,O,"$2,318.14","228 Madison St, Queens, NY 10049",,,,
+NV-00130,M129,03-MAY-1975,"$2,335.27",04-DEC-2021,Priya Patel,,,EQK,C,"$2,335.27",,229 Madison St,New York,NY,10050
+NV-00131,M130,19750601,"$2,352.40",20211205,,Daniel,Kim,WND,PD,"$2,352.40","230 Madison St, Brooklyn, NY 10051",,,,
+NV-00132,M131,06/30/1975,"$2,369.53",12/06/2021,"Harris, Christine",,,FLD,O,"$2,369.53",,231 Madison St,Queens,NY,10052
+NV-00133,M132,1975-07-29,"$2,386.66",2021-12-07,Christine Harris,,,EQK,C,"$2,386.66","232 Madison St, New York, NY 10053",,,,
+NV-00134,M133,27-AUG-1975,"$2,403.79",08-DEC-2021,,Amina,Okafor,WND,PD,"$2,403.79",,233 Madison St,Brooklyn,NY,10054
+NV-00135,M134,19750925,"$2,420.92",20211209,"Harris, Christine",,,FLD,O,"$2,420.92","234 Madison St, Queens, NY 10055",,,,
+NV-00136,M135,10/24/1975,"$2,438.05",12/10/2021,Priya Patel,,,EQK,C,"$2,438.05",,235 Madison St,New York,NY,10056
+NV-00137,M136,1975-11-22,"$2,455.18",2021-12-11,,Daniel,Kim,WND,PD,"$2,455.18","236 Madison St, Brooklyn, NY 10057",,,,
+NV-00138,M137,21-DEC-1975,"$2,472.31",12-DEC-2021,"Harris, Christine",,,FLD,O,"$2,472.31",,237 Madison St,Queens,NY,10058
+NV-00139,M138,19760119,"$2,489.44",20211213,Christine Harris,,,EQK,C,"$2,489.44","238 Madison St, New York, NY 10059",,,,
+NV-00140,M139,02/17/1976,"$2,506.57",12/14/2021,,Amina,Okafor,WND,PD,"$2,506.57",,239 Madison St,Brooklyn,NY,10060
+NV-00141,M140,1976-03-17,"$2,523.70",2021-12-15,"Harris, Christine",,,FLD,O,"$2,523.70","240 Madison St, Queens, NY 10061",,,,
+NV-00142,M141,15-APR-1976,"$2,540.83",16-DEC-2021,Priya Patel,,,EQK,C,"$2,540.83",,241 Madison St,New York,NY,10062
+NV-00143,M142,19760514,"$2,557.96",20211217,,Daniel,Kim,WND,PD,"$2,557.96","242 Madison St, Brooklyn, NY 10063",,,,
+NV-00144,M143,06/12/1976,"$2,575.09",12/18/2021,"Harris, Christine",,,FLD,O,"$2,575.09",,243 Madison St,Queens,NY,10064
+NV-00145,M144,1976-07-11,"$2,592.22",2021-12-19,Christine Harris,,,EQK,C,"$2,592.22","244 Madison St, New York, NY 10065",,,,
+NV-00146,M145,09-AUG-1976,"$2,609.35",20-DEC-2021,,Amina,Okafor,WND,PD,"$2,609.35",,245 Madison St,Brooklyn,NY,10066
+NV-00147,M146,19760907,"$2,626.48",20211221,"Harris, Christine",,,FLD,O,"$2,626.48","246 Madison St, Queens, NY 10067",,,,
+NV-00148,M147,10/06/1976,"$2,643.61",12/22/2021,Priya Patel,,,EQK,C,"$2,643.61",,247 Madison St,New York,NY,10068
+NV-00149,M148,1976-11-04,"$2,660.74",2021-12-23,,Daniel,Kim,WND,PD,"$2,660.74","248 Madison St, Brooklyn, NY 10069",,,,
+NV-00150,M149,03-DEC-1976,"$2,677.87",24-DEC-2021,"Harris, Christine",,,FLD,O,"$2,677.87",,249 Madison St,Queens,NY,10070
+NV-00151,M150,19770101,"$2,695.00",20211225,Christine Harris,,,EQK,C,"$2,695.00","250 Madison St, New York, NY 10071",,,,
+NV-00152,M151,01/30/1977,"$2,712.13",12/26/2021,,Amina,Okafor,WND,PD,"$2,712.13",,251 Madison St,Brooklyn,NY,10072
+NV-00153,M152,1977-02-28,"$2,729.26",2021-12-27,"Harris, Christine",,,FLD,O,"$2,729.26","252 Madison St, Queens, NY 10073",,,,
+NV-00154,M153,29-MAR-1977,"$2,746.39",28-DEC-2021,Priya Patel,,,EQK,C,"$2,746.39",,253 Madison St,New York,NY,10074
+NV-00155,M154,19770427,"$2,763.52",20211229,,Daniel,Kim,WND,PD,"$2,763.52","254 Madison St, Brooklyn, NY 10075",,,,
+NV-00156,M155,05/26/1977,"$2,780.65",12/30/2021,"Harris, Christine",,,FLD,O,"$2,780.65",,255 Madison St,Queens,NY,10076
+NV-00157,M156,1977-06-24,"$2,797.78",2021-12-31,Christine Harris,,,EQK,C,"$2,797.78","256 Madison St, New York, NY 10077",,,,
+NV-00158,M157,23-JUL-1977,"$2,814.91",01-JAN-2022,,Amina,Okafor,WND,PD,"$2,814.91",,257 Madison St,Brooklyn,NY,10078
+NV-00159,M158,19770821,"$2,832.04",20220102,"Harris, Christine",,,FLD,O,"$2,832.04","258 Madison St, Queens, NY 10079",,,,
+NV-00160,M159,09/19/1977,"$2,849.17",01/03/2022,Priya Patel,,,EQK,C,"$2,849.17",,259 Madison St,New York,NY,10080
+NV-00161,M160,1977-10-18,"$22,641.11",2022-01-04,,Daniel,Kim,WND,PD,"$22,641.11","260 Madison St, Brooklyn, NY 10001",,,,
+NV-00162,M161,16-NOV-1977,"$2,883.43",05-JAN-2022,"Harris, Christine",,,FLD,O,"$2,883.43",,261 Madison St,Queens,NY,10002
+NV-00163,M162,19771215,"$2,900.56",20220106,Christine Harris,,,EQK,C,"$2,900.56","262 Madison St, New York, NY 10003",,,,
+NV-00164,M163,01/13/1978,"$2,917.69",01/07/2022,,Amina,Okafor,WND,PD,"$2,917.69",,263 Madison St,Brooklyn,NY,10004
+NV-00165,M164,1978-02-11,"$2,934.82",2022-01-08,"Harris, Christine",,,FLD,O,"$2,934.82","264 Madison St, Queens, NY 10005",,,,
+NV-00166,M165,12-MAR-1978,"$2,951.95",09-JAN-2022,Priya Patel,,,EQK,C,"$2,951.95",,265 Madison St,New York,NY,10006
+NV-00167,M166,19780410,"$2,969.08",20220110,,Daniel,Kim,WND,PD,"$2,969.08","266 Madison St, Brooklyn, NY 10007",,,,
+NV-00168,M167,05/09/1978,"$2,986.21",01/11/2022,"Harris, Christine",,,FLD,O,"$2,986.21",,267 Madison St,Queens,NY,10008
+NV-00169,M168,1978-06-07,"$3,003.34",2022-01-12,Christine Harris,,,EQK,C,"$3,003.34","268 Madison St, New York, NY 10009",,,,
+NV-00170,M169,06-JUL-1978,"$3,020.47",13-JAN-2022,,Amina,Okafor,WND,PD,"$3,020.47",,269 Madison St,Brooklyn,NY,10010
+NV-00171,M170,19780804,"$3,037.60",20220114,"Harris, Christine",,,FLD,O,"$3,037.60","270 Madison St, Queens, NY 10011",,,,
+NV-00172,M171,09/02/1978,"$3,054.73",01/15/2022,Priya Patel,,,EQK,C,"$3,054.73",,271 Madison St,New York,NY,10012
+NV-00173,M172,1978-10-01,"$3,071.86",2022-01-16,,Daniel,Kim,WND,PD,"$3,071.86","272 Madison St, Brooklyn, NY 10013",,,,
+NV-00174,M173,30-OCT-1978,"$3,088.99",17-JAN-2022,"Harris, Christine",,,FLD,O,"$3,088.99",,273 Madison St,Queens,NY,10014
+NV-00175,M174,19781128,"$3,106.12",20220118,Christine Harris,,,EQK,C,"$3,106.12","274 Madison St, New York, NY 10015",,,,
+NV-00176,M175,12/27/1978,"$3,123.25",01/19/2022,,Amina,Okafor,WND,PD,"$3,123.25",,275 Madison St,Brooklyn,NY,10016
+NV-00177,M176,1979-01-25,"$3,140.38",2022-01-20,"Harris, Christine",,,FLD,O,"$3,140.38","276 Madison St, Queens, NY 10017",,,,
+NV-00178,M177,23-FEB-1979,"$3,157.51",21-JAN-2022,Priya Patel,,,EQK,C,"$3,157.51",,277 Madison St,New York,NY,10018
+NV-00179,M178,19790324,"$3,174.64",20220122,,Daniel,Kim,WND,PD,"$3,174.64","278 Madison St, Brooklyn, NY 10019",,,,
+NV-00180,M179,04/22/1979,"$3,191.77",01/23/2022,"Harris, Christine",,,FLD,O,"$3,191.77",,279 Madison St,Queens,NY,10020
+NV-00181,M180,1979-05-21,"$3,208.90",2022-01-24,Christine Harris,,,EQK,C,"$3,208.90","280 Madison St, New York, NY 10021",,,,
+NV-00182,M181,19-JUN-1979,"$3,226.03",25-JAN-2022,,Amina,Okafor,WND,PD,"$3,226.03",,281 Madison St,Brooklyn,NY,10022
+NV-00183,M182,19790718,"$3,243.16",20220126,"Harris, Christine",,,FLD,O,"$3,243.16","282 Madison St, Queens, NY 10023",,,,
+NV-00184,M183,08/16/1979,"$3,260.29",01/27/2022,Priya Patel,,,EQK,C,"$3,260.29",,283 Madison St,New York,NY,10024
+NV-00185,M184,1979-09-14,"$3,277.42",2022-01-28,,Daniel,Kim,WND,PD,"$3,277.42","284 Madison St, Brooklyn, NY 10025",,,,
+NV-00186,M185,13-OCT-1979,"$3,294.55",29-JAN-2022,"Harris, Christine",,,FLD,O,"$3,294.55",,285 Madison St,Queens,NY,10026
+NV-00187,M186,19791111,"$3,311.68",20220130,Christine Harris,,,EQK,C,"$3,311.68","286 Madison St, New York, NY 10027",,,,
+NV-00188,M187,12/10/1979,"$3,328.81",01/31/2022,,Amina,Okafor,WND,PD,"$3,328.81",,287 Madison St,Brooklyn,NY,10028
+NV-00189,M188,1980-01-08,"$3,345.94",2022-02-01,"Harris, Christine",,,FLD,O,"$3,345.94","288 Madison St, Queens, NY 10029",,,,
+NV-00190,M189,06-FEB-1980,"$3,363.07",02-FEB-2022,Priya Patel,,,EQK,C,"$3,363.07",,289 Madison St,New York,NY,10030
+NV-00191,M190,19800306,"$3,380.20",20220203,,Daniel,Kim,WND,PD,"$3,380.20","290 Madison St, Brooklyn, NY 10031",,,,
+NV-00192,M191,04/04/1980,"$3,397.33",02/04/2022,"Harris, Christine",,,FLD,O,"$3,397.33",,291 Madison St,Queens,NY,10032
+NV-00193,M192,1980-05-03,"$3,414.46",2022-02-05,Christine Harris,,,EQK,C,"$3,414.46","292 Madison St, New York, NY 10033",,,,
+NV-00194,M193,01-JUN-1980,"$3,431.59",06-FEB-2022,,Amina,Okafor,WND,PD,"$3,431.59",,293 Madison St,Brooklyn,NY,10034
+NV-00195,M194,19800630,"$3,448.72",20220207,"Harris, Christine",,,FLD,O,"$3,448.72","294 Madison St, Queens, NY 10035",,,,
+NV-00196,M195,07/29/1980,"$3,465.85",02/08/2022,Priya Patel,,,EQK,C,"$3,465.85",,295 Madison St,New York,NY,10036
+NV-00197,M196,1980-08-27,"$3,482.98",2022-02-09,,Daniel,Kim,WND,PD,"$3,482.98","296 Madison St, Brooklyn, NY 10037",,,,
+NV-00198,M197,25-SEP-1980,"$3,500.11",10-FEB-2022,"Harris, Christine",,,FLD,O,"$3,500.11",,297 Madison St,Queens,NY,10038
+NV-00199,M198,19801024,"$3,517.24",20220211,Christine Harris,,,EQK,C,"$3,517.24","298 Madison St, New York, NY 10039",,,,
+NV-00200,M199,11/22/1980,"$3,534.37",02/12/2022,,Amina,Okafor,WND,PD,"$3,534.37",,299 Madison St,Brooklyn,NY,10040
+NV-00201,M200,1980-12-21,"$22,641.11",2022-02-13,"Harris, Christine",,,FLD,O,"$22,641.11","300 Madison St, Queens, NY 10041",,,,
+NV-00202,M201,19-JAN-1981,"$3,568.63",14-FEB-2022,Priya Patel,,,EQK,C,"$3,568.63",,301 Madison St,New York,NY,10042
+NV-00203,M202,19810217,"$3,585.76",20220215,,Daniel,Kim,WND,PD,"$3,585.76","302 Madison St, Brooklyn, NY 10043",,,,
+NV-00204,M203,03/18/1981,"$3,602.89",02/16/2022,"Harris, Christine",,,FLD,O,"$3,602.89",,303 Madison St,Queens,NY,10044
+NV-00205,M204,1981-04-16,"$3,620.02",2022-02-17,Christine Harris,,,EQK,C,"$3,620.02","304 Madison St, New York, NY 10045",,,,
+NV-00206,M205,15-MAY-1981,"$3,637.15",18-FEB-2022,,Amina,Okafor,WND,PD,"$3,637.15",,305 Madison St,Brooklyn,NY,10046
+NV-00207,M206,19810613,"$3,654.28",20220219,"Harris, Christine",,,FLD,O,"$3,654.28","306 Madison St, Queens, NY 10047",,,,
+NV-00208,M207,07/12/1981,"$3,671.41",02/20/2022,Priya Patel,,,EQK,C,"$3,671.41",,307 Madison St,New York,NY,10048
+NV-00209,M208,1981-08-10,"$3,688.54",2022-02-21,,Daniel,Kim,WND,PD,"$3,688.54","308 Madison St, Brooklyn, NY 10049",,,,
+NV-00210,M209,08-SEP-1981,"$3,705.67",22-FEB-2022,"Harris, Christine",,,FLD,O,"$3,705.67",,309 Madison St,Queens,NY,10050
+NV-00211,M210,19811007,"$3,722.80",20220223,Christine Harris,,,EQK,C,"$3,722.80","310 Madison St, New York, NY 10051",,,,
+NV-00212,M211,11/05/1981,"$3,739.93",02/24/2022,,Amina,Okafor,WND,PD,"$3,739.93",,311 Madison St,Brooklyn,NY,10052
+NV-00213,M212,1981-12-04,"$3,757.06",2022-02-25,"Harris, Christine",,,FLD,O,"$3,757.06","312 Madison St, Queens, NY 10053",,,,
+NV-00214,M213,02-JAN-1982,"$3,774.19",26-FEB-2022,Priya Patel,,,EQK,C,"$3,774.19",,313 Madison St,New York,NY,10054
+NV-00215,M214,19820131,"$3,791.32",20220227,,Daniel,Kim,WND,PD,"$3,791.32","314 Madison St, Brooklyn, NY 10055",,,,
+NV-00216,M215,03/01/1982,"$3,808.45",02/28/2022,"Harris, Christine",,,FLD,O,"$3,808.45",,315 Madison St,Queens,NY,10056
+NV-00217,M216,1982-03-30,"$3,825.58",2022-03-01,Christine Harris,,,EQK,C,"$3,825.58","316 Madison St, New York, NY 10057",,,,
+NV-00218,M217,28-APR-1982,"$3,842.71",02-MAR-2022,,Amina,Okafor,WND,PD,"$3,842.71",,317 Madison St,Brooklyn,NY,10058
+NV-00219,M218,19820527,"$3,859.84",20220303,"Harris, Christine",,,FLD,O,"$3,859.84","318 Madison St, Queens, NY 10059",,,,
+NV-00220,M219,06/25/1982,"$3,876.97",03/04/2022,Priya Patel,,,EQK,C,"$3,876.97",,319 Madison St,New York,NY,10060
+NV-00221,M220,1982-07-24,"$3,894.10",2022-03-05,,Daniel,Kim,WND,PD,"$3,894.10","320 Madison St, Brooklyn, NY 10061",,,,
+NV-00222,M221,22-AUG-1982,"$3,911.23",06-MAR-2022,"Harris, Christine",,,FLD,O,"$3,911.23",,321 Madison St,Queens,NY,10062
+NV-00223,M222,19820920,"$3,928.36",20220307,Christine Harris,,,EQK,C,"$3,928.36","322 Madison St, New York, NY 10063",,,,
+NV-00224,M223,10/19/1982,"$3,945.49",03/08/2022,,Amina,Okafor,WND,PD,"$3,945.49",,323 Madison St,Brooklyn,NY,10064
+NV-00225,M224,1982-11-17,"$3,962.62",2022-03-09,"Harris, Christine",,,FLD,O,"$3,962.62","324 Madison St, Queens, NY 10065",,,,
+NV-00226,M225,16-DEC-1982,"$3,979.75",10-MAR-2022,Priya Patel,,,EQK,C,"$3,979.75",,325 Madison St,New York,NY,10066
+NV-00227,M226,19830114,"$3,996.88",20220311,,Daniel,Kim,WND,PD,"$3,996.88","326 Madison St, Brooklyn, NY 10067",,,,
+NV-00228,M227,02/12/1983,"$4,014.01",03/12/2022,"Harris, Christine",,,FLD,O,"$4,014.01",,327 Madison St,Queens,NY,10068
+NV-00229,M228,1983-03-13,"$4,031.14",2022-03-13,Christine Harris,,,EQK,C,"$4,031.14","328 Madison St, New York, NY 10069",,,,
+NV-00230,M229,11-APR-1983,"$4,048.27",14-MAR-2022,,Amina,Okafor,WND,PD,"$4,048.27",,329 Madison St,Brooklyn,NY,10070
+NV-00231,M230,19830510,"$4,065.40",20220315,"Harris, Christine",,,FLD,O,"$4,065.40","330 Madison St, Queens, NY 10071",,,,
+NV-00232,M231,06/08/1983,"$4,082.53",03/16/2022,Priya Patel,,,EQK,C,"$4,082.53",,331 Madison St,New York,NY,10072
+NV-00233,M232,1983-07-07,"$4,099.66",2022-03-17,,Daniel,Kim,WND,PD,"$4,099.66","332 Madison St, Brooklyn, NY 10073",,,,
+NV-00234,M233,05-AUG-1983,"$4,116.79",18-MAR-2022,"Harris, Christine",,,FLD,O,"$4,116.79",,333 Madison St,Queens,NY,10074
+NV-00235,M234,19830903,"$4,133.92",20220319,Christine Harris,,,EQK,C,"$4,133.92","334 Madison St, New York, NY 10075",,,,
+NV-00236,M235,10/02/1983,"$4,151.05",03/20/2022,,Amina,Okafor,WND,PD,"$4,151.05",,335 Madison St,Brooklyn,NY,10076
+NV-00237,M236,1983-10-31,"$4,168.18",2022-03-21,"Harris, Christine",,,FLD,O,"$4,168.18","336 Madison St, Queens, NY 10077",,,,
+NV-00238,M237,29-NOV-1983,"$4,185.31",22-MAR-2022,Priya Patel,,,EQK,C,"$4,185.31",,337 Madison St,New York,NY,10078
+NV-00239,M238,19831228,"$4,202.44",20220323,,Daniel,Kim,WND,PD,"$4,202.44","338 Madison St, Brooklyn, NY 10079",,,,
+NV-00240,M239,01/26/1984,"$4,219.57",03/24/2022,"Harris, Christine",,,FLD,O,"$4,219.57",,339 Madison St,Queens,NY,10080
+NV-00241,M240,1984-02-24,"$22,641.11",2021-11-25,Christine Harris,,,EQK,C,"$22,641.11","340 Madison St, New York, NY 10001",,,,
+NV-00242,M241,24-MAR-1984,"$4,253.83",26-NOV-2021,,Amina,Okafor,WND,PD,"$4,253.83",,341 Madison St,Brooklyn,NY,10002
+NV-00243,M242,19840422,"$4,270.96",20211127,"Harris, Christine",,,FLD,O,"$4,270.96","342 Madison St, Queens, NY 10003",,,,
+NV-00244,M243,05/21/1984,"$4,288.09",11/28/2021,Priya Patel,,,EQK,C,"$4,288.09",,343 Madison St,New York,NY,10004
+NV-00245,M244,1984-06-19,"$4,305.22",2021-11-29,,Daniel,Kim,WND,PD,"$4,305.22","344 Madison St, Brooklyn, NY 10005",,,,
+NV-00246,M245,18-JUL-1984,"$4,322.35",30-NOV-2021,"Harris, Christine",,,FLD,O,"$4,322.35",,345 Madison St,Queens,NY,10006
+NV-00247,M246,19840816,"$4,339.48",20211201,Christine Harris,,,EQK,C,"$4,339.48","346 Madison St, New York, NY 10007",,,,
+NV-00248,M247,09/14/1984,"$4,356.61",12/02/2021,,Amina,Okafor,WND,PD,"$4,356.61",,347 Madison St,Brooklyn,NY,10008
+NV-00249,M248,1984-10-13,"$4,373.74",2021-12-03,"Harris, Christine",,,FLD,O,"$4,373.74","348 Madison St, Queens, NY 10009",,,,
+NV-00250,M249,11-NOV-1984,"$4,390.87",04-DEC-2021,Priya Patel,,,EQK,C,"$4,390.87",,349 Madison St,New York,NY,10010
+NV-00251,M250,19841210,"$4,408.00",20211205,,Daniel,Kim,WND,PD,"$4,408.00","350 Madison St, Brooklyn, NY 10011",,,,
+NV-00252,M251,01/08/1985,"$4,425.13",12/06/2021,"Harris, Christine",,,FLD,O,"$4,425.13",,351 Madison St,Queens,NY,10012
+NV-00253,M252,1985-02-06,"$4,442.26",2021-12-07,Christine Harris,,,EQK,C,"$4,442.26","352 Madison St, New York, NY 10013",,,,
+NV-00254,M253,07-MAR-1985,"$4,459.39",08-DEC-2021,,Amina,Okafor,WND,PD,"$4,459.39",,353 Madison St,Brooklyn,NY,10014
+NV-00255,M254,19850405,"$4,476.52",20211209,"Harris, Christine",,,FLD,O,"$4,476.52","354 Madison St, Queens, NY 10015",,,,
+NV-00256,M255,05/04/1985,"$4,493.65",12/10/2021,Priya Patel,,,EQK,C,"$4,493.65",,355 Madison St,New York,NY,10016
+NV-00257,M256,1985-06-02,"$4,510.78",2021-12-11,,Daniel,Kim,WND,PD,"$4,510.78","356 Madison St, Brooklyn, NY 10017",,,,
+NV-00258,M257,01-JUL-1985,"$4,527.91",12-DEC-2021,"Harris, Christine",,,FLD,O,"$4,527.91",,357 Madison St,Queens,NY,10018
+NV-00259,M258,19850730,"$4,545.04",20211213,Christine Harris,,,EQK,C,"$4,545.04","358 Madison St, New York, NY 10019",,,,
+NV-00260,M259,08/28/1985,"$4,562.17",12/14/2021,,Amina,Okafor,WND,PD,"$4,562.17",,359 Madison St,Brooklyn,NY,10020
+NV-00261,M260,1985-09-26,"$4,579.30",2021-12-15,"Harris, Christine",,,FLD,O,"$4,579.30","360 Madison St, Queens, NY 10021",,,,
+NV-00262,M261,25-OCT-1985,"$4,596.43",16-DEC-2021,Priya Patel,,,EQK,C,"$4,596.43",,361 Madison St,New York,NY,10022
+NV-00263,M262,19851123,"$4,613.56",20211217,,Daniel,Kim,WND,PD,"$4,613.56","362 Madison St, Brooklyn, NY 10023",,,,
+NV-00264,M263,12/22/1985,"$4,630.69",12/18/2021,"Harris, Christine",,,FLD,O,"$4,630.69",,363 Madison St,Queens,NY,10024
+NV-00265,M264,1986-01-20,"$4,647.82",2021-12-19,Christine Harris,,,EQK,C,"$4,647.82","364 Madison St, New York, NY 10025",,,,
+NV-00266,M265,18-FEB-1986,"$4,664.95",20-DEC-2021,,Amina,Okafor,WND,PD,"$4,664.95",,365 Madison St,Brooklyn,NY,10026
+NV-00267,M266,19860319,"$4,682.08",20211221,"Harris, Christine",,,FLD,O,"$4,682.08","366 Madison St, Queens, NY 10027",,,,
+NV-00268,M267,04/17/1986,"$4,699.21",12/22/2021,Priya Patel,,,EQK,C,"$4,699.21",,367 Madison St,New York,NY,10028
+NV-00269,M268,1986-05-16,"$4,716.34",2021-12-23,,Daniel,Kim,WND,PD,"$4,716.34","368 Madison St, Brooklyn, NY 10029",,,,
+NV-00270,M269,14-JUN-1986,"$4,733.47",24-DEC-2021,"Harris, Christine",,,FLD,O,"$4,733.47",,369 Madison St,Queens,NY,10030
+NV-00271,M270,19860713,"$4,750.60",20211225,Christine Harris,,,EQK,C,"$4,750.60","370 Madison St, New York, NY 10031",,,,
+NV-00272,M271,08/11/1986,"$4,767.73",12/26/2021,,Amina,Okafor,WND,PD,"$4,767.73",,371 Madison St,Brooklyn,NY,10032
+NV-00273,M272,1986-09-09,"$4,784.86",2021-12-27,"Harris, Christine",,,FLD,O,"$4,784.86","372 Madison St, Queens, NY 10033",,,,
+NV-00274,M273,08-OCT-1986,"$4,801.99",28-DEC-2021,Priya Patel,,,EQK,C,"$4,801.99",,373 Madison St,New York,NY,10034
+NV-00275,M274,19861106,"$4,819.12",20211229,,Daniel,Kim,WND,PD,"$4,819.12","374 Madison St, Brooklyn, NY 10035",,,,
+NV-00276,M275,12/05/1986,"$4,836.25",12/30/2021,"Harris, Christine",,,FLD,O,"$4,836.25",,375 Madison St,Queens,NY,10036
+NV-00277,M276,1987-01-03,"$4,853.38",2021-12-31,Christine Harris,,,EQK,C,"$4,853.38","376 Madison St, New York, NY 10037",,,,
+NV-00278,M277,01-FEB-1987,"$4,870.51",01-JAN-2022,,Amina,Okafor,WND,PD,"$4,870.51",,377 Madison St,Brooklyn,NY,10038
+NV-00279,M278,19870302,"$4,887.64",20220102,"Harris, Christine",,,FLD,O,"$4,887.64","378 Madison St, Queens, NY 10039",,,,
+NV-00280,M279,03/31/1987,"$4,904.77",01/03/2022,Priya Patel,,,EQK,C,"$4,904.77",,379 Madison St,New York,NY,10040
+NV-00281,M280,1987-04-29,"$22,641.11",2022-01-04,,Daniel,Kim,WND,PD,"$22,641.11","380 Madison St, Brooklyn, NY 10041",,,,
+NV-00282,M281,28-MAY-1987,"$4,939.03",05-JAN-2022,"Harris, Christine",,,FLD,O,"$4,939.03",,381 Madison St,Queens,NY,10042
+NV-00283,M282,19870626,"$4,956.16",20220106,Christine Harris,,,EQK,C,"$4,956.16","382 Madison St, New York, NY 10043",,,,
+NV-00284,M283,07/25/1987,"$4,973.29",01/07/2022,,Amina,Okafor,WND,PD,"$4,973.29",,383 Madison St,Brooklyn,NY,10044
+NV-00285,M284,1987-08-23,"$4,990.42",2022-01-08,"Harris, Christine",,,FLD,O,"$4,990.42","384 Madison St, Queens, NY 10045",,,,
+NV-00286,M285,21-SEP-1987,"$5,007.55",09-JAN-2022,Priya Patel,,,EQK,C,"$5,007.55",,385 Madison St,New York,NY,10046
+NV-00287,M286,19871020,"$5,024.68",20220110,,Daniel,Kim,WND,PD,"$5,024.68","386 Madison St, Brooklyn, NY 10047",,,,
+NV-00288,M287,11/18/1987,"$5,041.81",01/11/2022,"Harris, Christine",,,FLD,O,"$5,041.81",,387 Madison St,Queens,NY,10048
+NV-00289,M288,1987-12-17,"$5,058.94",2022-01-12,Christine Harris,,,EQK,C,"$5,058.94","388 Madison St, New York, NY 10049",,,,
+NV-00290,M289,15-JAN-1988,"$5,076.07",13-JAN-2022,,Amina,Okafor,WND,PD,"$5,076.07",,389 Madison St,Brooklyn,NY,10050
+NV-00291,M290,19880213,"$5,093.20",20220114,"Harris, Christine",,,FLD,O,"$5,093.20","390 Madison St, Queens, NY 10051",,,,
+NV-00292,M291,03/13/1988,"$5,110.33",01/15/2022,Priya Patel,,,EQK,C,"$5,110.33",,391 Madison St,New York,NY,10052
+NV-00293,M292,1988-04-11,"$5,127.46",2022-01-16,,Daniel,Kim,WND,PD,"$5,127.46","392 Madison St, Brooklyn, NY 10053",,,,
+NV-00294,M293,10-MAY-1988,"$5,144.59",17-JAN-2022,"Harris, Christine",,,FLD,O,"$5,144.59",,393 Madison St,Queens,NY,10054
+NV-00295,M294,19880608,"$5,161.72",20220118,Christine Harris,,,EQK,C,"$5,161.72","394 Madison St, New York, NY 10055",,,,
+NV-00296,M295,07/07/1988,"$5,178.85",01/19/2022,,Amina,Okafor,WND,PD,"$5,178.85",,395 Madison St,Brooklyn,NY,10056
+NV-00297,M296,1988-08-05,"$5,195.98",2022-01-20,"Harris, Christine",,,FLD,O,"$5,195.98","396 Madison St, Queens, NY 10057",,,,
+NV-00298,M297,03-SEP-1988,"$5,213.11",21-JAN-2022,Priya Patel,,,EQK,C,"$5,213.11",,397 Madison St,New York,NY,10058
+NV-00299,M298,19881002,"$5,230.24",20220122,,Daniel,Kim,WND,PD,"$5,230.24","398 Madison St, Brooklyn, NY 10059",,,,
+NV-00300,M299,10/31/1988,"$5,247.37",01/23/2022,"Harris, Christine",,,FLD,O,"$5,247.37",,399 Madison St,Queens,NY,10060
+NV-00301,M300,1988-11-29,"$5,264.50",2022-01-24,Christine Harris,,,EQK,C,"$5,264.50","400 Madison St, New York, NY 10061",,,,
+NV-00302,M301,28-DEC-1988,"$5,281.63",25-JAN-2022,,Amina,Okafor,WND,PD,"$5,281.63",,401 Madison St,Brooklyn,NY,10062
+NV-00303,M302,19890126,"$5,298.76",20220126,"Harris, Christine",,,FLD,O,"$5,298.76","402 Madison St, Queens, NY 10063",,,,
+NV-00304,M303,02/24/1989,"$5,315.89",01/27/2022,Priya Patel,,,EQK,C,"$5,315.89",,403 Madison St,New York,NY,10064
+NV-00305,M304,1989-03-25,"$5,333.02",2022-01-28,,Daniel,Kim,WND,PD,"$5,333.02","404 Madison St, Brooklyn, NY 10065",,,,
+NV-00306,M305,23-APR-1989,"$5,350.15",29-JAN-2022,"Harris, Christine",,,FLD,O,"$5,350.15",,405 Madison St,Queens,NY,10066
+NV-00307,M306,19890522,"$5,367.28",20220130,Christine Harris,,,EQK,C,"$5,367.28","406 Madison St, New York, NY 10067",,,,
+NV-00308,M307,06/20/1989,"$5,384.41",01/31/2022,,Amina,Okafor,WND,PD,"$5,384.41",,407 Madison St,Brooklyn,NY,10068
+NV-00309,M308,1989-07-19,"$5,401.54",2022-02-01,"Harris, Christine",,,FLD,O,"$5,401.54","408 Madison St, Queens, NY 10069",,,,
+NV-00310,M309,17-AUG-1989,"$5,418.67",02-FEB-2022,Priya Patel,,,EQK,C,"$5,418.67",,409 Madison St,New York,NY,10070
+NV-00311,M310,19890915,"$5,435.80",20220203,,Daniel,Kim,WND,PD,"$5,435.80","410 Madison St, Brooklyn, NY 10071",,,,
+NV-00312,M311,10/14/1989,"$5,452.93",02/04/2022,"Harris, Christine",,,FLD,O,"$5,452.93",,411 Madison St,Queens,NY,10072
+NV-00313,M312,1989-11-12,"$5,470.06",2022-02-05,Christine Harris,,,EQK,C,"$5,470.06","412 Madison St, New York, NY 10073",,,,
+NV-00314,M313,11-DEC-1989,"$5,487.19",06-FEB-2022,,Amina,Okafor,WND,PD,"$5,487.19",,413 Madison St,Brooklyn,NY,10074
+NV-00315,M314,19900109,"$5,504.32",20220207,"Harris, Christine",,,FLD,O,"$5,504.32","414 Madison St, Queens, NY 10075",,,,
+NV-00316,M315,02/07/1990,"$5,521.45",02/08/2022,Priya Patel,,,EQK,C,"$5,521.45",,415 Madison St,New York,NY,10076
+NV-00317,M316,1990-03-08,"$5,538.58",2022-02-09,,Daniel,Kim,WND,PD,"$5,538.58","416 Madison St, Brooklyn, NY 10077",,,,
+NV-00318,M317,06-APR-1990,"$5,555.71",10-FEB-2022,"Harris, Christine",,,FLD,O,"$5,555.71",,417 Madison St,Queens,NY,10078
+NV-00319,M318,19900505,"$5,572.84",20220211,Christine Harris,,,EQK,C,"$5,572.84","418 Madison St, New York, NY 10079",,,,
+NV-00320,M319,06/03/1990,"$5,589.97",02/12/2022,,Amina,Okafor,WND,PD,"$5,589.97",,419 Madison St,Brooklyn,NY,10080

@@ -27,7 +27,7 @@ def main() -> None:
     result = engine.run(job["id"])
     output = Path(result["output_dir"]) / "output.parquet"
 
-    expected = ("finished", 2, 2, 2)
+    expected = ("finished", 320, 320, 320)
     actual = (
         result["status"],
         result["rows_in"],
@@ -39,7 +39,7 @@ def main() -> None:
     if not output.is_file():
         raise SystemExit(f"missing output parquet: {output}")
 
-    print(f"PASS job={result['id']} rows=2 output={output}")
+    print(f"PASS job={result['id']} rows=320 output={output}")
 
 
 if __name__ == "__main__":

@@ -12,6 +12,11 @@ frontend/dist/
 *.log
 
 # Runtime state — everything the app writes lives under data/
+data/*
+!data/inbox/
+!data/runs/
+!data/samples/
+!data/proposals/
 data/app.db
 data/app.db-wal
 data/app.db-shm
