@@ -1,8 +1,8 @@
 claim_id	member_id	dob	paid_amt	loss_date	full_name	first_name	last_name	cat_code	status_code	loss_amount_raw	address	street	city	state	zip
 C0001	M000	1960-01-01	80.00	2021-11-25	Christine Harris			EQK	C	$22,641.11	100 Madison St, New York, NY 10001				
-C0002	M001	1960-02-07	83.17	26-NOV-2021		Amina	Okafor	WND	PD	$142.63		101 Madison St	Brooklyn	NY	10002
-C0003	M002	1960-03-15	86.34	20211127	Harris, Christine			FLD	O	$159.76	102 Madison St, Queens, NY 10003				
-C0004	M003	1960-04-21	89.51	11/28/2021	Priya Patel			EQK	C	$176.89		103 Madison St	New York	NY	10004
+C0002	M001	1960-02-07	83.17	25-NOV-2021		Amina	Okafor	WND	PD	$142.63		101 Madison St	Brooklyn	NY	10002
+C0003	M002	1960-03-15	86.34	20211125	Harris, Christine			FLD	O	$159.76	102 Madison St, Queens, NY 10003				
+C0004	M003	1960-04-21	89.51	11/25/2021	Priya Patel			EQK	C	$176.89		103 Madison St	New York	NY	10004
 C0005	M004	1960-05-28	92.68	2021-11-29		Daniel	Kim	WND	PD	$194.02	104 Madison St, Brooklyn, NY 10005				
 C0006	M005	1960-07-04	95.85	30-NOV-2021	Harris, Christine			FLD	O	$211.15		105 Madison St	Queens	NY	10006
 C0007	M006	1960-08-10	99.02	20211201	Christine Harris			EQK	C	$228.28	106 Madison St, New York, NY 10007				

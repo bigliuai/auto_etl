@@ -1,8 +1,8 @@
 claim_ref,member_ref,birth_date,amount_paid,event_date,insured_name,given_name,surname,cat,status,loss_amount,mailing_address,addr1,locality,region,postal_code
 NV-00001,M000,1965-02-03,"$22,641.11",2021-11-25,Christine Harris,,,EQK,C,"$22,641.11","100 Madison St, New York, NY 10001",,,,
-NV-00002,M001,04-MAR-1965,$142.63,26-NOV-2021,,Amina,Okafor,WND,PD,$142.63,,101 Madison St,Brooklyn,NY,10002
-NV-00003,M002,19650402,$159.76,20211127,"Harris, Christine",,,FLD,O,$159.76,"102 Madison St, Queens, NY 10003",,,,
-NV-00004,M003,05/01/1965,$176.89,11/28/2021,Priya Patel,,,EQK,C,$176.89,,103 Madison St,New York,NY,10004
+NV-00002,M001,04-MAR-1965,$142.63,25-NOV-2021,,Amina,Okafor,WND,PD,$142.63,,101 Madison St,Brooklyn,NY,10002
+NV-00003,M002,19650402,$159.76,20211125,"Harris, Christine",,,FLD,O,$159.76,"102 Madison St, Queens, NY 10003",,,,
+NV-00004,M003,05/01/1965,$176.89,11/25/2021,Priya Patel,,,EQK,C,$176.89,,103 Madison St,New York,NY,10004
 NV-00005,M004,1965-05-30,$194.02,2021-11-29,,Daniel,Kim,WND,PD,$194.02,"104 Madison St, Brooklyn, NY 10005",,,,
 NV-00006,M005,28-JUN-1965,$211.15,30-NOV-2021,"Harris, Christine",,,FLD,O,$211.15,,105 Madison St,Queens,NY,10006
 NV-00007,M006,19650727,$228.28,20211201,Christine Harris,,,EQK,C,$228.28,"106 Madison St, New York, NY 10007",,,,
