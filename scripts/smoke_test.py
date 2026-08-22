@@ -1,14 +1,46 @@
-"""End-to-end smoke test: the shortest path that proves the whole chain works.
+"""Run the shortest real file-to-Parquet path against the seeded demo schema."""
 
-Drops demo file #1 into data/inbox, waits for the watcher to match it, runs the job,
-and asserts output.parquet exists with the expected row count. Exits non-zero if not.
+from __future__ import annotations
 
-This is the command to run on the GB10 before going on stage — it exercises the
-watcher, the two-factor match, DuckDB, the mapping SELECT, validation, and export in
-one shot. Passing it means the deterministic half is sound regardless of what the
-agent stack is doing.
+import sys
+from pathlib import Path
 
-Run with AUTOETL_AGENT_MODE=bridge to additionally prove the sandbox round-trip, by
-dropping demo file #3 (sabotaged) and asserting two ai_interventions rows landed with
-outcome='fixed'.
-"""
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT))
+
+from backend.app.core import config  # noqa: E402
+from backend.app.etl import engine  # noqa: E402
+from backend.app.services import job_service, schema_service  # noqa: E402
+
+
+def main() -> None:
+    config.ensure_dirs()
+    schemas = schema_service.list_inputs(status="committed", vendor="acme")
+    if not schemas:
+        raise SystemExit("no committed acme schema; run make setup")
+
+    source = REPO_ROOT / "fixtures" / "demo" / "acme_claims_0822.csv"
+    if not source.is_file():
+        raise SystemExit(f"missing demo fixture: {source}")
+
+    job = job_service.create(schemas[0]["id"], input_path=str(source))
+    result = engine.run(job["id"])
+    output = Path(result["output_dir"]) / "output.parquet"
+
+    expected = ("finished", 2, 2, 2)
+    actual = (
+        result["status"],
+        result["rows_in"],
+        result["rows_kept"],
+        result["rows_out"],
+    )
+    if actual != expected:
+        raise SystemExit(f"unexpected job result: expected {expected}, got {actual}")
+    if not output.is_file():
+        raise SystemExit(f"missing output parquet: {output}")
+
+    print(f"PASS job={result['id']} rows=2 output={output}")
+
+
+if __name__ == "__main__":
+    main()

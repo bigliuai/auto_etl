@@ -9,9 +9,19 @@ PROFILE="${PROFILE:-$([ "$(uname -s)" = "Darwin" ] && echo mac || echo gb10)}"
 echo "▶ bootstrap · profile=$PROFILE · $(uname -s)/$(uname -m)"
 
 # ---------------------------------------------------------------- python backend
+PYTHON_BIN="${PYTHON_BIN:-}"
+if [ -z "$PYTHON_BIN" ]; then
+  for candidate in python3.13 python3.12 python3.11 python3; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+      PYTHON_BIN="$candidate"
+      break
+    fi
+  done
+fi
+
 if [ ! -d .venv ]; then
   echo "▶ creating .venv"
-  python3 -m venv .venv
+  "$PYTHON_BIN" -m venv .venv
 fi
 
 # vendor/ holds pre-downloaded wheels (make vendor, run on the laptop before the
